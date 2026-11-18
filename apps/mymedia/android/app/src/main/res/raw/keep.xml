@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  audio_service resolves these icons by name at runtime through
+  Resources.getIdentifier(), so the release resource shrinker cannot see the
+  references and would otherwise strip them from the APK. Without the icons,
+  PlaybackStateCompat.CustomAction.Builder throws and the media notification
+  never appears.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*" />

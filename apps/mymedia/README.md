@@ -1,0 +1,196 @@
+# MyMedia · M0 骨架
+
+音乐优先的跨端个人媒体播放器骨架。当前只接 **OpenList**，先把系统架构、曲库、播放和 UI 跑通；视频播放与各家网盘直连后置。
+
+- Flutter 3.50 / Dart 3.14
+- 四端工程：Android / macOS / Windows / Linux
+- 播放：just_audio；桌面 Windows/Linux 走 media_kit（libmpv）
+- 曲库：drift / SQLite
+- 源：OpenList HTTP API（登录、列目录、raw_url、Bearer 回退）
+- UI：深色影院风 + 浅色主题、响应式、Now Playing / 队列 / LRC 歌词
+
+## 当前验证状态
+
+| 项 | 状态 |
+|---|---|
+| `flutter analyze` | 0 issues |
+| `flutter test` | 33 个测试通过 |
+| macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
+| macOS debug 构建 | 通过 |
+| macOS 启动 | 通过（Impeller / Metal） |
+| OpenList 协议 | 本地 mock 覆盖登录、Bearer 回退、列目录、raw_url |
+| 真实 OpenList 实例 | 待联调（需要你的地址/账号） |
+| Android debug 构建 | 通过（debug APK 178MB，全 ABI，不代表 release 包体） |
+| Android release split | arm64 23.1MB / armeabi-v7a 20.9MB / x86_64 24.3MB |
+| Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
+| Android 后台通知 | 通过（模拟器 release 包：通知栏、暂停/继续） |
+| Android 锁屏 / 耳机键 / 蓝牙 | 待真机验证 |
+| Windows / Linux 构建 | 需在对应系统验证 |
+
+> 播放路径已接通，但演示曲目尚未做自动化点击验证；打开 App 点首页播放即可人工确认。
+
+## 已实现
+
+- 四端 Flutter 工程与响应式 shell（NavigationRail / NavigationBar）
+- 领域层：`MediaSource`、`StreamInfo`、`Track`、`AudioEngine`、`Lyrics`
+- OpenList 源：登录（含 OTP）、列目录、`raw_url`、Bearer 回退、URL 解析缓存
+- 演示源：6 首内置曲目 + 10 秒生成 WAV + 内置 LRC，无需账号即可看 UI/播放器
+- 曲库：扫描、增量 upsert、曲目/专辑/艺术家三个 Tab（曲目置首）、搜索、收藏
+- 曲目页提供「播放全部」（跟随当前搜索和艺术家筛选）；移动端把它放在 Tab 行右侧，列表底部以浮动导航为基准留出间距，不再贴底
+- 播放：播放/暂停、上一首/下一首、seek、随机、循环、队列
+- 元数据：`audio_metadata_reader` + HTTP Range 读取前 8MB；封面落盘；首次播放时后台自动读取，不再提供手动「解析元数据」入口
+- 歌词：同目录 LRC 匹配、时间轴滚动、当前行高亮
+- Now Playing：封面主色背景、进度条、轨道控制、队列 sheet、歌词 sheet
+- 主题：深色 / 浅色 / 跟随系统；设置页有 M0 状态面板
+- 视觉：参考 FlClash 的中性卡片布局、左侧栏 / 底部导航、Pill Tabs
+- 液态玻璃是全局外观设置（无 / 标准 / 极致，默认标准）：导航栏、迷你播放器、顶栏按钮、更多菜单、底部表单和对话框一起切换；页面内容延伸到导航与播放器下方，玻璃能模糊到真实内容。内容卡片保持实色，保证封面与文字可读性和滚动性能
+- 交互：全局无 Ink 水波纹；Tab 切换即时无重叠；Now Playing / 专辑详情有克制场景动画；侧栏使用 FlClash 式弹性滑动指示器；曲库 Tab 胶囊滑动
+- 移动端底部导航为悬浮胶囊：按压整体放大，选中透镜按弹簧移动，拖动时跟随手指并按速度拉伸、刹车压缩，越界走橡皮筋，松手按 100ms 速度投影提交；跨项有触感反馈
+- 迷你播放器为带圆角、左右留白和阴影的浮动条，与底部导航保持间距；播放进度贴在卡片顶部
+- 曲目右侧更多菜单复用同一套液态玻璃菜单，提供「立即播放 / 下一首播放 / 加入队列」，靠近屏幕底部时自动向上展开
+- 媒体源卡片的更多按钮改为无底色图标按钮，并与状态 tag 留出间距；移动端「添加 OpenList」与页面标题同行放在右侧
+- 更多菜单按 prism_ui 的 platter 时序从按钮本体展开：小液滴在弹簧中长大，圆角先撑成胶囊再收成菜单，带 FlClash 的 dip 起伏和内容模糊；按钮图标随液滴收缩淡出，最终卡片覆盖按钮原位置。展开时按钮液滴与卡片通过 goo 颈部融合；玻璃开启时卡片为 BackdropFilter 磨砂 + 半透明染色 + 高光描边，关闭时为实色。按压整体放大；手指拖出卡片边缘才以橡皮筋跟随并回弹；按住可在菜单行之间滑动选择；媒体源卡片复用该组件；点击菜单外空白会在 pointer down 时立即开始收起动画，不再等 tap 确认，但保留收起过渡
+- 曲库 Tab 行固定高度，切换「曲目 / 专辑 / 艺术家」时右侧「播放全部」显隐不会让胶囊上下抖动
+- 首页标题栏固定为页面同色（参考 FlClash PrismScaffold，主体在标题栏下方滚动，不再有半透明色带），标题位置与其他页面一致；右上角搜索 / 随机播放 / 更多操作组
+- 卡片/菜单/导航栏移除明显描边，改用表面色与阴影区分层级
+- 动效参数与交互节奏参考 FlClash 的 prism_ui（GPL-3.0），按行为在本项目内重写，未引入其代码依赖；玻璃使用 Flutter `BackdropFilter` 与自绘 goo 路径近似，不是其自定义 shader
+- 自定义右侧边缘滚动条，顶部从标题栏下方开始，滚动到顶时停在顶部；页面标题统一为 24px 且不再带副标题
+- 详情页返回按钮避开 macOS 红绿灯；添加 OpenList 在移动端为底部表单抽屉（可拖动收起、点空白不关闭），桌面端仍为居中对话框
+- Android 启动时请求通知权限；macOS 使用 legacy Keychain，不依赖 provisioning profile 或 Keychain Sharing entitlement
+- Android release 通过 `res/raw/keep.xml` 保留 audio_service 的播放控制图标，避免资源裁剪后通知栏无法创建
+- macOS 标题栏已融入内容区，顶部不再保留独立空白栏
+
+## 运行
+
+```bash
+cd apps/mymedia
+flutter pub get
+dart run build_runner build
+flutter run -d macos
+```
+
+本机 Flutter 装在 `~/development/flutter`；如果 `flutter` 不在 PATH：
+
+```bash
+export PATH="$HOME/development/flutter/bin:$PATH"
+```
+
+macOS 如果 `xcode-select` 指向 CommandLineTools：
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+flutter build macos --debug
+```
+
+其他平台：
+
+```bash
+flutter run -d windows
+flutter run -d linux
+flutter run -d <android-device-id>
+```
+
+### Android 模拟器
+
+本机是 Apple Silicon 时用 arm64 镜像，第一次需要下载约 1.5GB：
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-36;google_apis;arm64-v8a"
+echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMedia_Pixel9 -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_9
+```
+
+启动模拟器并安装 release 包（AVD 已创建时只需第一条）：
+
+```bash
+"$ANDROID_HOME/emulator/emulator" -avd MyMedia_Pixel9 -gpu host -memory 4096 -cores 4
+"$ANDROID_HOME/platform-tools/adb" install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+## 演示曲库
+
+无需任何账号：
+
+1. 打开 App，首页点“从这里开始”的播放按钮；
+2. 底部出现迷你播放器；
+3. 点迷你播放器进入 Now Playing；
+4. 点“歌词”查看内置 LRC，点“队列”看播放列表。
+
+演示音频是生成的正弦和弦 WAV，仅用于验证播放链路与 UI，不是正式音乐。
+
+## 接入 OpenList
+
+1. 在 NAS / VPS / Docker 上部署 OpenList；
+2. 进入「媒体源」→「添加 OpenList」；
+3. 填地址（例如 `http://192.168.1.10:5244`）、用户名、密码、可选 OTP、音乐根目录（例如 `/Music`）；
+4. 点「连接并保存」；成功后回到媒体源页点「扫描曲库」；
+5. 曲库页播放；曲目右侧菜单可设置「下一首播放」或「加入队列」；标题/封面等元数据会在首次播放时自动读取。
+
+说明：
+
+- 账号密码只用于换取 token；token 存系统钥匙串，不写入数据库。
+- 百度网盘、联通沃盘等通过 OpenList 的驱动间接支持，App 不做各家直连。
+- 自建 OpenList 常用 HTTP，所以 Android/macOS 已允许明文 HTTP；正式环境建议 HTTPS。
+- OpenList 的 `Authorization` 先用原始 token，若返回 401 会自动重试 `Bearer <token>`。
+
+## 目录结构
+
+```
+lib/
+  app/        bootstrap、router、shell、providers
+  domain/     纯 Dart 模型与接口
+  data/       OpenList、demo、drift DB、metadata、lyrics
+  playback/   JustAudioEngine
+  features/   home / library / player / sources / settings
+  ui/         设计 token、主题、通用组件
+```
+
+边界规则：
+
+- `domain/` 不依赖 Flutter 和具体网盘；
+- `data/` 不依赖 UI；
+- `playback/` 只依赖 domain + Flutter；
+- UI 不直接调用 just_audio / dio / drift，统一走 controller 与 service。
+
+## M0 清单
+
+- [x] 四端 Flutter 工程
+- [x] 领域接口与分层
+- [x] OpenList 登录 / 列目录 / raw_url / Bearer 回退
+- [x] 本地 mock 网络测试
+- [x] drift 曲库 + 演示数据 + 扫描
+- [x] just_audio 播放 + 队列 / 随机 / 循环
+- [x] Now Playing / 迷你播放器 / 队列 / 歌词
+- [x] 元数据 Range 解析（MP3/FLAC/OGG/Opus；M4A 尽力）
+- [x] 深浅色主题 + 响应式布局
+- [x] 无 Ink 水波纹；Tab 切页即时；播放器 / 详情场景动画
+- [x] analyze / test / macOS 构建与启动
+- [x] Android debug + release split 构建
+- [ ] 真实 OpenList 设备联调
+- [x] Android 通知权限运行时请求
+- [x] Android 16 模拟器验证通知栏与后台播放（release 包）
+- [ ] Android 真机锁屏 / 耳机键 / 蓝牙测试
+- [ ] Windows / Linux MPRIS / SMTC
+- [ ] 视频播放（下一阶段）
+
+## 已知限制
+
+- 只做音乐；视频、字幕、PiP、HDR 未开始。
+- 液态玻璃是 `BackdropFilter` + 自绘路径近似，低端机建议设为「无」或「标准」；内容卡片保持实色，避免滚动时大面积模糊。
+- 未做离线缓存 / 下载；播放依赖网络。
+- 扫描只做 upsert/更新，不自动删除源里已经消失的文件；移除媒体源会删除该源的本地索引。
+- Windows / Linux 系统媒体键与 MPRIS/SMTC 未接；App 需保持运行。
+- Android 通知栏与后台暂停/继续已在 Android 16 模拟器验证；锁屏、耳机键、蓝牙和真机省电策略仍待验证。
+- M4A 的 moov 在文件尾部时，远程标签解析可能失败，会回退文件名。
+- LRC 目前按 UTF-8 读取，GBK 歌词可能乱码。
+- 播放列表表已建，UI 未做。
+- 本地文件选择器未做；本地播放目前只有演示源。
+- 没有在真实 OpenList 实例上跑过；mock 只验证协议形状。
+- `sqlite3_flutter_libs` 经 drift_flutter 传递依赖，已被标记 EOL；drift 使用 sqlite3 native assets。
+
+## 下一步
+
+1. 拿一个真实 OpenList 实例跑 M0：登录 → 扫描 → 播放 → 401 刷新 → LRC；
+2. Android 真机：锁屏、耳机键、蓝牙、厂商省电策略；
+3. 决定是否在 M1 把桌面媒体会话换成 audio_service + MPRIS/SMTC；
+4. 进入 M1：播放列表、批量元数据、封面缓存、错误态与弱网优化。
