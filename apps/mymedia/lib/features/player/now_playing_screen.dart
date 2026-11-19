@@ -115,12 +115,7 @@ class NowPlayingScreen extends ConsumerWidget {
   }
 
   void _openQueue(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const QueueSheet(),
-    );
+    showPlaybackQueue(context);
   }
 
   void _openLyrics(BuildContext context, Track track) {

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,12 +6,12 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
-import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
-import '../../ui/spring_menu.dart';
+import '../../ui/spring_press.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
+import '../player/playlist_button.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -153,22 +151,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           style: Theme.of(context).textTheme.displaySmall,
                         ),
                       ),
-                      _HomeActions(
-                        onSearch: () => context.go('/library'),
-                        onShuffle: () {
-                          if (tracks.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('曲库为空，先添加媒体源')),
-                            );
-                            return;
-                          }
-                          final track = tracks[Random().nextInt(tracks.length)];
-                          controller.playTrack(track, queue: tracks);
-                        },
-                        onLibrary: () => context.go('/library'),
-                        onSources: () => context.go('/sources'),
-                        onSettings: () => context.go('/settings'),
-                      ),
+                      const PlaylistButton(),
                     ],
                   ),
                 ),
@@ -327,113 +310,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _HomeActions extends StatelessWidget {
-  const _HomeActions({
-    required this.onSearch,
-    required this.onShuffle,
-    required this.onLibrary,
-    required this.onSources,
-    required this.onSettings,
-  });
-
-  final VoidCallback onSearch;
-  final VoidCallback onShuffle;
-  final VoidCallback onLibrary;
-  final VoidCallback onSources;
-  final VoidCallback onSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GlassBackground(
-          borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 36,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _ClusterIcon(
-                    icon: Icons.search_rounded,
-                    tooltip: '搜索',
-                    onTap: onSearch,
-                  ),
-                  Container(width: 1, height: 16, color: colors.divider),
-                  _ClusterIcon(
-                    icon: Icons.shuffle_rounded,
-                    tooltip: '随机播放',
-                    onTap: onShuffle,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SpringMenuButton(
-          items: [
-            SpringMenuItem(
-              icon: Icons.library_music_rounded,
-              label: '搜索曲库',
-              onTap: onLibrary,
-              dividerAfter: true,
-            ),
-            SpringMenuItem(
-              icon: Icons.cloud_queue_rounded,
-              label: '管理媒体源',
-              onTap: onSources,
-            ),
-            SpringMenuItem(
-              icon: Icons.settings_rounded,
-              label: '设置',
-              onTap: onSettings,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ClusterIcon extends StatelessWidget {
-  const _ClusterIcon({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          hoverColor: colors.text.withValues(alpha: 0.06),
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Icon(icon, size: 17, color: colors.muted),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _NowCard extends StatelessWidget {
   const _NowCard({
     required this.track,
@@ -562,14 +438,12 @@ class _NowCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Material(
-                  color: colors.accent,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onPlay,
-                    splashFactory: NoSplash.splashFactory,
-                    highlightColor: Colors.transparent,
+                SpringPress(
+                  side: 52,
+                  onTap: onPlay,
+                  child: Material(
+                    color: colors.accent,
+                    shape: const CircleBorder(),
                     child: SizedBox(
                       width: 52,
                       height: 52,

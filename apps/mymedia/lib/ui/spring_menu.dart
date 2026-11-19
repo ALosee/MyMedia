@@ -170,7 +170,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
                         1 +
                         _buttonLift.value *
                             math.min(
-                              _pressGrowth,
+                              _pressGrowth * 2,
                               _maxPressGrowth / _buttonSize,
                             ),
                     child: Opacity(
@@ -377,7 +377,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
               final swell =
                   1 +
                   _swell.value *
-                      math.min(_pressGrowth, _maxPressGrowth / menuHeight);
+                      math.min(_pressGrowth * 2, _maxPressGrowth / menuHeight);
               final pull = Offset(_pullX.value, _pullY.value);
               final scaleX =
                   swell * (1 + pull.dx.abs() / _menuWidth * _pullStretch);

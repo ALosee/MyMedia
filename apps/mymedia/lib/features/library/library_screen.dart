@@ -9,6 +9,7 @@ import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
+import '../player/playlist_button.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -38,7 +39,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
     final player = ref.watch(playerControllerProvider);
     final controller = ref.read(playerControllerProvider.notifier);
-    final colors = context.appColors;
     final compact = MediaQuery.sizeOf(context).width < 620;
     final overlayInset = AppOverlayInset.of(context);
 
@@ -83,7 +83,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               bottom: compact ? 12 : 16,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Text(
@@ -91,11 +91,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     style: Theme.of(context).textTheme.displaySmall,
                   ),
                 ),
-                StatusChip(
-                  label: '${tracks.length} 首',
-                  color: colors.accent,
-                  icon: Icons.music_note_rounded,
-                ),
+                const PlaylistButton(expanded: true),
               ],
             ),
           ),
