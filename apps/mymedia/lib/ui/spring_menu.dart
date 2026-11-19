@@ -62,6 +62,7 @@ class SpringMenuButton extends StatefulWidget {
     required this.items,
     this.tooltip = '更多',
     this.icon = Icons.more_horiz_rounded,
+    this.iconColor,
     this.surface = true,
     this.buttonSize = 36,
   });
@@ -69,6 +70,7 @@ class SpringMenuButton extends StatefulWidget {
   final List<SpringMenuItem> items;
   final String tooltip;
   final IconData icon;
+  final Color? iconColor;
 
   /// Whether the button has a floating surface of its own. Rows that already
   /// sit on a card turn it off and keep only the glyph and hit area.
@@ -206,7 +208,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
                               child: Icon(
                                 widget.icon,
                                 size: 19 * (_buttonSize / 36),
-                                color: colors.muted,
+                                color: widget.iconColor ?? colors.muted,
                               ),
                             ),
                           ],
@@ -496,9 +498,9 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
                               opacity: (1 - progress / 0.6).clamp(0.0, 1.0),
                               child: Center(
                                 child: Icon(
-                                  Icons.more_horiz_rounded,
+                                  widget.icon,
                                   size: 19 * (dropletSide / _buttonSize),
-                                  color: colors.muted,
+                                  color: widget.iconColor ?? colors.muted,
                                 ),
                               ),
                             ),

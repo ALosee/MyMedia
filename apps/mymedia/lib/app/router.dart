@@ -78,8 +78,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           return CustomTransitionPage(
             key: state.pageKey,
             child: const NowPlayingScreen(),
-            transitionDuration: const Duration(milliseconds: 300),
-            reverseTransitionDuration: const Duration(milliseconds: 240),
+            transitionDuration: const Duration(milliseconds: 340),
+            reverseTransitionDuration: const Duration(milliseconds: 300),
             transitionsBuilder:
                 (context, animation, secondaryAnimation, child) {
                   final curved = CurvedAnimation(
@@ -87,16 +87,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                     curve: Curves.easeOutCubic,
                     reverseCurve: Curves.easeInCubic,
                   );
-                  return FadeTransition(
-                    opacity: curved,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.05),
-                        end: Offset.zero,
-                      ).animate(curved),
-                      child: child,
-                    ),
+                  final mobile = MediaQuery.sizeOf(context).width < 900;
+                  final slide = SlideTransition(
+                    position: Tween<Offset>(
+                      begin: mobile
+                          ? const Offset(0, 1)
+                          : const Offset(0, 0.03),
+                      end: Offset.zero,
+                    ).animate(curved),
+                    child: child,
                   );
+                  return mobile
+                      ? slide
+                      : FadeTransition(opacity: curved, child: slide);
                 },
           );
         },

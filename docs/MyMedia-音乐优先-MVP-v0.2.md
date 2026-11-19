@@ -6,7 +6,8 @@
 
 > **实施状态（2026-11-17）**：M0 骨架已创建于 `apps/mymedia`，包含四端 Flutter 工程、演示曲库、OpenList 适配器、just_audio 播放、drift 曲库、Now Playing / 歌词 / 队列 UI。运行方式与当前限制见 `apps/mymedia/README.md`。  
 > M0 实际使用 `just_audio_background`（audio_service 的简化封装）覆盖 Android/macOS 后台会话；Linux MPRIS 与 Windows SMTC 放到 M1，再评估是否直接接入 `audio_service`。  
-> 已通过：`flutter analyze` 0 issues、36 个测试、macOS Keychain 集成测试、macOS debug 构建/启动、Android debug 与 release split 构建（单 ABI 20.9–24.3MB）。  
+> 已通过：`flutter analyze` 0 issues、38 个测试、macOS Keychain 集成测试、macOS debug 构建/启动、Android debug 与 release split 构建（单 ABI 20.9–24.3MB）。
+>
 > Android 16 arm64 模拟器已安装 release 包并验证后台播放通知（通知栏暂停/继续）；期间修复了 release 资源裁剪移除 audio_service 控制图标、导致通知无法创建的问题（`android/app/src/main/res/raw/keep.xml`）。  
 > UI 已参考 FlClash 调整为中性表面 + 卡片 + 橙色强调；全局关闭 Ink 水波纹，Tab 即时切换，播放器 / 详情 / 弹窗使用克制的场景动画。macOS 标题栏已融入内容区，首页标题栏固定；移动端底栏为悬浮胶囊，带按压放大、透镜弹簧跟随、速度拉伸 / 刹车压缩与越界橡皮筋；更多菜单按 prism_ui 的 platter 时序从按钮液滴长成胶囊再收成卡片，带 dip 与角度弹簧，按钮液滴与卡片通过 goo 颈部融合。液态玻璃改为全局外观设置（无 / 标准 / 极致）：导航栏、迷你播放器、顶栏按钮、菜单、表单抽屉和对话框一起切换，内容延伸到浮动层下方；内容卡片保持实色。首页顶栏改为播放列表按钮，移动端底部抽屉、桌面右侧抽屉；首页播放键与播放列表按钮使用 FlClash ElasticPress 同参数弹簧按压，曲库标题右侧 tag 改为同一弹簧播放列表按钮。曲库曲目置首，歌曲更多菜单复用这套玻璃菜单；移动端添加 OpenList 改为底部表单抽屉，迷你播放器改为浮动圆角卡片；远程元数据改为首次播放时自动读取。动效按 prism_ui 的行为重写，未引入 GPL 依赖；玻璃为 Flutter 原生近似，不使用其自定义 shader。
 
@@ -242,6 +243,8 @@ Infra: OpenListSource · LocalSource · JustAudioEngine
 ## 7. UI / UX
 
 > **M0 视觉调整**：参考 FlClash 的中性表面、卡片式布局、侧栏 / 底部导航与 Pill Tabs，强调色改为暖橙；关闭 Ink 水波纹。Tab 切换即时，Now Playing / 专辑详情 / 弹窗使用克制的场景动画，侧栏和底栏有滑动指示器。原 Midnight Cinema 方向保留为备选。
+>
+> **Now Playing 调整（2026-11-19）**：移动端改为 Spotify 式沉浸布局——向下收起、播放来源 / 艺术家居中、大幅封面、当前歌词行、歌名右侧收藏、放大的控制区与弹簧播放键；队列 / 歌词 / 歌曲信息收进右上角更多菜单并复用 FlClash 容器过渡。收起时使用整页下滑过渡并关闭移动端共享封面 Hero，避免封面槽闪空。桌面端参考网易云：左侧大封面，右侧标题 / 专辑 / 歌手与居中滚动歌词，底部贯穿内容区的进度条和控制栏；播放列表与歌曲信息提升为右上角一级按钮，不再使用二级菜单。
 
 ### 7.1 视觉方向：Midnight Cinema · Music Edition
 

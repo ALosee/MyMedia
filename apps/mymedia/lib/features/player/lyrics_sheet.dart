@@ -1,156 +1,90 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/providers.dart';
-import '../../domain/lyrics.dart';
 import '../../domain/track.dart';
+import '../../ui/glass.dart';
 import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'player_controller.dart';
+import 'lyrics_view.dart';
 
-final lyricsProvider = FutureProvider.family<Lyrics?, Track>((ref, track) {
-  return ref.watch(lyricsServiceProvider).load(track);
-});
-
-class LyricsSheet extends ConsumerStatefulWidget {
+/// Phone lyrics drawer. It hangs off the bottom of the immersive player and
+/// follows the theme-wide glass setting, so it reads as the same material as
+/// the queue sheet and the menus above it.
+class LyricsSheet extends StatelessWidget {
   const LyricsSheet({super.key, required this.track});
 
   final Track track;
 
   @override
-  ConsumerState<LyricsSheet> createState() => _LyricsSheetState();
-}
-
-class _LyricsSheetState extends ConsumerState<LyricsSheet> {
-  static const _itemExtent = 52.0;
-
-  final ScrollController _scrollController = ScrollController();
-  int _lastIndex = -1;
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final lyrics = ref.watch(lyricsProvider(widget.track));
-    final position = ref.watch(
-      playerControllerProvider.select((state) => state.position),
-    );
-    final height = MediaQuery.sizeOf(context).height * 0.72;
+    final height = MediaQuery.sizeOf(context).height * 0.76;
+    const radius = BorderRadius.vertical(top: Radius.circular(26));
 
-    return Container(
+    return SizedBox(
       height: height,
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 42,
-            height: 4,
-            decoration: BoxDecoration(
-              color: colors.divider,
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '歌词 · ${widget.track.displayTitle}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: lyrics.when(
-              loading: () => const Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
+      child: GlassBackground(
+        borderRadius: radius,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.divider,
+                  borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              error: (error, stackTrace) => EmptyState(
-                icon: Icons.lyrics_outlined,
-                title: '歌词加载失败',
-                message: error.toString(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 14, 10, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '歌词',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: colors.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.displayTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: colors.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      tooltip: '关闭',
+                      icon: const Icon(Icons.close_rounded, size: 22),
+                    ),
+                  ],
+                ),
               ),
-              data: (data) {
-                if (data == null || data.isEmpty) {
-                  return const EmptyState(
-                    icon: Icons.lyrics_outlined,
-                    title: '暂无歌词',
-                    message: '把同名 .lrc 文件放在音频旁边，就会自动识别。',
-                  );
-                }
-                return _buildLyrics(context, data, position);
-              },
-            ),
+              const SizedBox(height: 2),
+              Expanded(
+                child: LyricsView(
+                  track: track,
+                  activeSize: 18,
+                  inactiveSize: 15,
+                  itemExtent: 58,
+                  horizontalPadding: 24,
+                  anchor: 0.38,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildLyrics(BuildContext context, Lyrics lyrics, Duration position) {
-    final colors = context.appColors;
-    final currentIndex = lyrics.indexAt(position);
-
-    if (currentIndex != _lastIndex) {
-      _lastIndex = currentIndex;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_scrollController.hasClients) return;
-        final target = (currentIndex * _itemExtent - 90).clamp(
-          0.0,
-          _scrollController.position.maxScrollExtent,
-        );
-        _scrollController.animateTo(
-          target,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        );
-      });
-    }
-
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      itemExtent: _itemExtent,
-      itemCount: lyrics.lines.length,
-      itemBuilder: (context, index) {
-        final active = index == currentIndex;
-        return Center(
-          child: Text(
-            lyrics.lines[index].text,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: active ? 17 : 14.5,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-              color: active ? colors.accent : colors.muted,
-              height: 1.35,
-            ),
-          ),
-        );
-      },
     );
   }
 }
