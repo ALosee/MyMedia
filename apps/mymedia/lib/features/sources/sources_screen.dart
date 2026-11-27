@@ -12,7 +12,7 @@ import '../../ui/overlay_inset.dart';
 import '../../ui/spring_menu.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import 'add_openlist_dialog.dart';
+import 'openlist_source_dialog.dart';
 import 'source_controller.dart';
 
 class SourcesScreen extends ConsumerStatefulWidget {
@@ -53,7 +53,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                 ),
                 const SizedBox(width: 12),
                 FilledButton.icon(
-                  onPressed: _showAddDialog,
+                  onPressed: () => _showSourceEditor(),
                   style: MediaQuery.sizeOf(context).width < 620
                       ? FilledButton.styleFrom(
                           minimumSize: const Size(0, 38),
@@ -88,7 +88,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                     title: '还没有媒体源',
                     message: '添加一个 OpenList 实例，然后扫描音乐目录。',
                     actionLabel: '添加 OpenList',
-                    onAction: _showAddDialog,
+                    onAction: () => _showSourceEditor(),
                   );
                 }
                 return ListView.separated(
@@ -102,6 +102,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                       source: source,
                       trackCount: counts[source.id] ?? 0,
                       onScan: () => _scan(source),
+                      onEdit: () => _showSourceEditor(source: source),
                       onRemove: () => _remove(source),
                     );
                   },
@@ -114,7 +115,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
     );
   }
 
-  void _showAddDialog() {
+  void _showSourceEditor({SourceConfig? source}) {
     if (MediaQuery.sizeOf(context).width < 900) {
       showModalBottomSheet<void>(
         context: context,
@@ -124,14 +125,14 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
         enableDrag: true,
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: 0.42),
-        builder: (_) => const AddOpenListSheet(),
+        builder: (_) => OpenListSourceSheet(source: source),
       );
       return;
     }
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AddOpenListDialog(),
+      builder: (_) => OpenListSourceDialog(source: source),
     );
   }
 
@@ -282,12 +283,14 @@ class _SourceCard extends StatelessWidget {
     required this.source,
     required this.trackCount,
     required this.onScan,
+    required this.onEdit,
     required this.onRemove,
   });
 
   final SourceConfig source;
   final int trackCount;
   final VoidCallback onScan;
+  final VoidCallback onEdit;
   final VoidCallback onRemove;
 
   @override
@@ -357,6 +360,13 @@ class _SourceCard extends StatelessWidget {
                 surface: false,
                 buttonSize: 32,
                 items: [
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.edit_outlined,
+                      label: '编辑媒体源',
+                      onTap: onEdit,
+                      dividerAfter: true,
+                    ),
                   SpringMenuItem(
                     icon: Icons.delete_outline_rounded,
                     label: '移除媒体源',

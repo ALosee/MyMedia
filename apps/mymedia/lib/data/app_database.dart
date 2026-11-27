@@ -117,6 +117,25 @@ class AppDatabase extends _$AppDatabase {
     return into(sources).insertOnConflictUpdate(row);
   }
 
+  Future<void> updateSourceConnection({
+    required String id,
+    required String label,
+    required String baseUrl,
+    required String username,
+    required String rootPath,
+    required DateTime lastConnectedAt,
+  }) {
+    return (update(sources)..where((table) => table.id.equals(id))).write(
+      SourcesCompanion(
+        label: Value(label),
+        baseUrl: Value(baseUrl),
+        username: Value(username),
+        rootPath: Value(rootPath),
+        lastConnectedAt: Value(lastConnectedAt),
+      ),
+    );
+  }
+
   Future<void> deleteSource(String id) {
     return (delete(sources)..where((table) => table.id.equals(id))).go();
   }

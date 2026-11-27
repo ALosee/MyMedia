@@ -25,6 +25,66 @@ void main() {
     );
   });
 
+  test('splits and rebuilds OpenList addresses', () {
+    final address = OpenListAddress.fromBaseUrl('http://192.168.1.10:5244/');
+    expect(address.scheme, 'http');
+    expect(address.host, '192.168.1.10');
+    expect(address.port, 5244);
+    expect(address.portText, '5244');
+    expect(address.toBaseUrl(), 'http://192.168.1.10:5244');
+
+    final https = OpenListAddress.fromBaseUrl('https://pan.example.com');
+    expect(https.scheme, 'https');
+    expect(https.host, 'pan.example.com');
+    expect(https.port, 443);
+    expect(https.toBaseUrl(), 'https://pan.example.com');
+  });
+
+  test('fills the OpenList default port only when the field is empty', () {
+    final lan = OpenListAddress.fromFields(
+      scheme: 'http',
+      host: ' 192.168.1.10 ',
+      port: '',
+    );
+    expect(lan.port, OpenListAddress.defaultOpenListPort);
+    expect(lan.toBaseUrl(), 'http://192.168.1.10:5244');
+
+    final proxied = OpenListAddress.fromFields(
+      scheme: 'https',
+      host: 'pan.example.com',
+      port: '',
+    );
+    expect(proxied.port, isNull);
+    expect(proxied.toBaseUrl(), 'https://pan.example.com');
+
+    final custom = OpenListAddress.fromFields(
+      scheme: 'https',
+      host: 'pan.example.com',
+      port: '8443',
+    );
+    expect(custom.toBaseUrl(), 'https://pan.example.com:8443');
+  });
+
+  test('compares endpoints without caring about host case', () {
+    final a = OpenListAddress.fromBaseUrl('http://NAS.local:5244');
+    final b = OpenListAddress.fromFields(
+      scheme: 'http',
+      host: 'nas.local',
+      port: '5244',
+    );
+    expect(a.sameEndpoint(b), isTrue);
+    expect(
+      a.sameEndpoint(
+        OpenListAddress.fromFields(
+          scheme: 'http',
+          host: 'nas.local',
+          port: '5254',
+        ),
+      ),
+      isFalse,
+    );
+  });
+
   test('maps OpenList entries to media items', () {
     final entry = OpenListEntry.fromJson({
       'name': '01 - 夜航.flac',

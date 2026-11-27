@@ -31,11 +31,12 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
     required String rootPath,
   }) async {
     final normalizedUrl = OpenListApi.normalizeBaseUrl(baseUrl);
+    final normalizedUsername = username.trim();
     final normalizedRoot = rootPath.trim().isEmpty ? '/' : rootPath.trim();
     final api = OpenListApi(baseUrl: normalizedUrl);
 
     try {
-      final token = await api.login(username, password, otp: otp);
+      final token = await api.login(normalizedUsername, password, otp: otp);
       await api.list(normalizedRoot);
 
       final id = newLocalId('openlist');
@@ -51,7 +52,7 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
             kind: SourceKind.openList.name,
             label: label.trim().isEmpty ? normalizedUrl : label.trim(),
             baseUrl: Value(normalizedUrl),
-            username: Value(username),
+            username: Value(normalizedUsername),
             rootPath: Value(normalizedRoot),
             lastConnectedAt: Value(DateTime.now()),
           ),
@@ -65,6 +66,56 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
     } finally {
       api.close();
     }
+  }
+
+  Future<void> updateOpenList({
+    required String id,
+    required String label,
+    required String baseUrl,
+    required String username,
+    required String password,
+    String? otp,
+    required String rootPath,
+  }) async {
+    final database = ref.read(databaseProvider);
+    final row = await database.getSource(id);
+    if (row == null) {
+      throw OpenListException('媒体源不存在，请重新添加');
+    }
+
+    final normalizedUrl = OpenListApi.normalizeBaseUrl(baseUrl);
+    final normalizedUsername = username.trim();
+    final normalizedRoot = rootPath.trim().isEmpty ? '/' : rootPath.trim();
+    final endpointChanged = !OpenListAddress.fromBaseUrl(normalizedUrl)
+        .sameEndpoint(OpenListAddress.fromBaseUrl(row.baseUrl));
+    final usernameChanged = normalizedUsername != (row.username ?? '');
+
+    if ((endpointChanged || usernameChanged) && password.isEmpty) {
+      throw SourceAuthException('修改地址或用户名后需要重新输入密码');
+    }
+
+    final tokens = ref.read(secureTokenStoreProvider);
+    if (password.isNotEmpty) {
+      final api = OpenListApi(baseUrl: normalizedUrl);
+      try {
+        final token = await api.login(normalizedUsername, password, otp: otp);
+        await api.list(normalizedRoot);
+        await tokens.saveToken(id, token);
+      } finally {
+        api.close();
+      }
+    }
+
+    await database.updateSourceConnection(
+      id: id,
+      label: label.trim().isEmpty ? normalizedUrl : label.trim(),
+      baseUrl: normalizedUrl,
+      username: normalizedUsername,
+      rootPath: normalizedRoot,
+      lastConnectedAt: DateTime.now(),
+    );
+    await ref.read(sourceServiceProvider).evict(id);
+    state = AsyncData(await _load());
   }
 
   Future<void> remove(String id) async {

@@ -1,14 +1,19 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/openlist_api.dart';
+import '../../domain/source_config.dart';
 import '../../ui/glass.dart';
 import '../../ui/theme.dart';
 import 'source_controller.dart';
 
-class AddOpenListDialog extends StatelessWidget {
-  const AddOpenListDialog({super.key});
+class OpenListSourceDialog extends StatelessWidget {
+  const OpenListSourceDialog({super.key, this.source});
+
+  final SourceConfig? source;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +37,7 @@ class AddOpenListDialog extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '添加 OpenList',
+                        source == null ? '添加 OpenList' : '编辑 OpenList',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -48,7 +53,9 @@ class AddOpenListDialog extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Expanded(child: AddOpenListForm(sheet: false)),
+                  Expanded(
+                    child: OpenListSourceForm(source: source, sheet: false),
+                  ),
                 ],
               ),
             ),
@@ -59,8 +66,10 @@ class AddOpenListDialog extends StatelessWidget {
   }
 }
 
-class AddOpenListSheet extends StatelessWidget {
-  const AddOpenListSheet({super.key});
+class OpenListSourceSheet extends StatelessWidget {
+  const OpenListSourceSheet({super.key, this.source});
+
+  final SourceConfig? source;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +124,7 @@ class AddOpenListSheet extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        '添加 OpenList',
+                        source == null ? '添加 OpenList' : '编辑 OpenList',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -132,10 +141,10 @@ class AddOpenListSheet extends StatelessWidget {
                   ),
                 ),
                 Divider(height: 1, color: colors.divider),
-                const Expanded(
+                Expanded(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(20, 14, 20, 8),
-                    child: AddOpenListForm(sheet: true),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                    child: OpenListSourceForm(source: source, sheet: true),
                   ),
                 ),
               ],
@@ -147,37 +156,78 @@ class AddOpenListSheet extends StatelessWidget {
   }
 }
 
-class AddOpenListForm extends ConsumerStatefulWidget {
-  const AddOpenListForm({super.key, required this.sheet});
+class OpenListSourceForm extends ConsumerStatefulWidget {
+  const OpenListSourceForm({super.key, this.source, required this.sheet});
 
+  final SourceConfig? source;
   final bool sheet;
 
   @override
-  ConsumerState<AddOpenListForm> createState() => _AddOpenListFormState();
+  ConsumerState<OpenListSourceForm> createState() => _OpenListSourceFormState();
 }
 
-class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
+class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
   final _formKey = GlobalKey<FormState>();
-  final _labelController = TextEditingController(text: '我的 OpenList');
-  final _baseUrlController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _otpController = TextEditingController();
-  final _rootController = TextEditingController(text: '/');
+  late final TextEditingController _labelController;
+  late final TextEditingController _hostController;
+  late final TextEditingController _portController;
+  late final TextEditingController _usernameController;
+  late final TextEditingController _passwordController;
+  late final TextEditingController _otpController;
+  late final TextEditingController _rootController;
 
+  String _scheme = OpenListAddress.httpScheme;
   bool _loading = false;
   String? _error;
+
+  bool get _editing => widget.source != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.source;
+    final address = OpenListAddress.fromBaseUrl(source?.baseUrl);
+    _scheme = address.scheme;
+    _labelController = TextEditingController(
+      text: source?.label ?? '我的 OpenList',
+    );
+    _hostController = TextEditingController(text: address.host);
+    _portController = TextEditingController(text: address.portText);
+    _usernameController = TextEditingController(text: source?.username ?? '');
+    _passwordController = TextEditingController();
+    _otpController = TextEditingController();
+    _rootController = TextEditingController(text: source?.rootPath ?? '/');
+  }
 
   @override
   void dispose() {
     _labelController.dispose();
-    _baseUrlController.dispose();
+    _hostController.dispose();
+    _portController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _otpController.dispose();
     _rootController.dispose();
     super.dispose();
   }
+
+  OpenListAddress get _currentAddress => OpenListAddress.fromFields(
+    scheme: _scheme,
+    host: _hostController.text,
+    port: _portController.text,
+  );
+
+  bool get _connectionChanged {
+    final source = widget.source;
+    if (source == null) return true;
+    return !_currentAddress.sameEndpoint(
+          OpenListAddress.fromBaseUrl(source.baseUrl),
+        ) ||
+        _usernameController.text.trim() != (source.username ?? '');
+  }
+
+  String get _portHint =>
+      _scheme == OpenListAddress.httpsScheme ? '443' : '5244';
 
   @override
   Widget build(BuildContext context) {
@@ -212,27 +262,60 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _baseUrlController,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'OpenList 地址',
-                      hintText: 'http://192.168.1.10:5244',
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: _SchemeSelect(
+                          value: _scheme,
+                          onChanged: (scheme) {
+                            if (scheme == _scheme) return;
+                            setState(() => _scheme = scheme);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _hostController,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'IP 或域名',
+                            hintText: '192.168.1.10',
+                          ),
+                          validator: _validateHost,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 84,
+                        child: TextFormField(
+                          controller: _portController,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.next,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(5),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: '端口',
+                            hintText: _portHint,
+                          ),
+                          validator: _validatePort,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '端口可留空：http 使用 5244，https 使用 443。',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.5,
+                      color: colors.muted,
                     ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return '请输入 OpenList 地址';
-                      }
-                      final normalized = value.trim().startsWith('http')
-                          ? value.trim()
-                          : 'http://${value.trim()}';
-                      final uri = Uri.tryParse(normalized);
-                      if (uri == null || uri.host.isEmpty) {
-                        return '地址格式不正确';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -247,9 +330,11 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
                     controller: _passwordController,
                     obscureText: true,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: '密码'),
-                    validator: (value) =>
-                        value == null || value.isEmpty ? '请输入密码' : null,
+                    decoration: InputDecoration(
+                      labelText: '密码',
+                      hintText: _editing ? '留空则沿用已保存的 token' : null,
+                    ),
+                    validator: _validatePassword,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -288,7 +373,9 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
                   ],
                   const SizedBox(height: 14),
                   Text(
-                    '账号密码只用于换取 token；token 存在系统钥匙串，不写入数据库。',
+                    _editing
+                        ? '密码留空会沿用已保存的 token；修改地址或用户名时需要重新输入密码。'
+                        : '账号密码只用于换取 token；token 存在系统钥匙串，不写入数据库。',
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.5,
@@ -339,6 +426,34 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
     );
   }
 
+  String? _validateHost(String? value) {
+    final host = value?.trim() ?? '';
+    if (host.isEmpty) return '请输入 IP 或域名';
+    if (host.contains('://') ||
+        host.contains('/') ||
+        host.contains(':') ||
+        host.contains(' ')) {
+      return '只填 IP 或域名，不要带 http:// 或端口';
+    }
+    final uri = Uri.tryParse('http://$host');
+    if (uri == null || uri.host.isEmpty) return '地址格式不正确';
+    return null;
+  }
+
+  String? _validatePort(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final port = int.tryParse(text);
+    if (port == null || port < 1 || port > 65535) return '端口无效';
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    if (value != null && value.isNotEmpty) return null;
+    if (!_editing) return '请输入密码';
+    return _connectionChanged ? '修改地址或用户名后需重新输入密码' : null;
+  }
+
   Widget _saveLabel() {
     return _loading
         ? const SizedBox(
@@ -349,7 +464,7 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
               color: Colors.black,
             ),
           )
-        : const Text('连接并保存');
+        : Text(_editing ? '保存修改' : '连接并保存');
   }
 
   void _cancel() => Navigator.of(context).pop();
@@ -357,22 +472,36 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final baseUrl = _currentAddress.toBaseUrl();
+    final controller = ref.read(sourceControllerProvider.notifier);
+    final source = widget.source;
+
     setState(() {
       _loading = true;
       _error = null;
     });
 
     try {
-      await ref
-          .read(sourceControllerProvider.notifier)
-          .addOpenList(
-            label: _labelController.text,
-            baseUrl: _baseUrlController.text,
-            username: _usernameController.text,
-            password: _passwordController.text,
-            otp: _otpController.text,
-            rootPath: _rootController.text,
-          );
+      if (source == null) {
+        await controller.addOpenList(
+          label: _labelController.text,
+          baseUrl: baseUrl,
+          username: _usernameController.text,
+          password: _passwordController.text,
+          otp: _otpController.text,
+          rootPath: _rootController.text,
+        );
+      } else {
+        await controller.updateOpenList(
+          id: source.id,
+          label: _labelController.text,
+          baseUrl: baseUrl,
+          username: _usernameController.text,
+          password: _passwordController.text,
+          otp: _otpController.text,
+          rootPath: _rootController.text,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop();
     } catch (error) {
@@ -382,5 +511,89 @@ class _AddOpenListFormState extends ConsumerState<AddOpenListForm> {
         _error = error.toString().replaceFirst('Exception: ', '');
       });
     }
+  }
+}
+
+class _SchemeSelect extends StatelessWidget {
+  const _SchemeSelect({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _schemes = [
+    OpenListAddress.httpScheme,
+    OpenListAddress.httpsScheme,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return PopupMenuButton<String>(
+      tooltip: '协议',
+      onSelected: onChanged,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 4),
+      padding: EdgeInsets.zero,
+      borderRadius: BorderRadius.circular(12),
+      color: colors.surfaceAlt,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      menuPadding: const EdgeInsets.all(6),
+      clipBehavior: Clip.antiAlias,
+      constraints: const BoxConstraints.tightFor(width: 136),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.divider),
+      ),
+      itemBuilder: (context) => [
+        for (final scheme in _schemes)
+          PopupMenuItem<String>(
+            value: scheme,
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: [
+                Text(
+                  scheme,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: scheme == value ? colors.accent : colors.text,
+                  ),
+                ),
+                const Spacer(),
+                if (scheme == value)
+                  Icon(Icons.check_rounded, size: 15, color: colors.accent),
+              ],
+            ),
+          ),
+      ],
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: '协议',
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        ),
+        child: SizedBox(
+          height: 24,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: colors.text),
+                ),
+              ),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: colors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

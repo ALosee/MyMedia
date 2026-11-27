@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../core/filename_parser.dart';
@@ -253,13 +255,144 @@ class OpenListApi {
 
   OpenListException _mapDioError(DioException error) {
     final status = error.response?.statusCode;
-    final body = _asMap(error.response?.data);
-    final message = body['message']?.toString() ?? error.message ?? '网络请求失败';
+    final raw = error.response?.data;
+    final body = _decodeBody(raw);
+    final serverMessage = _serverMessage(body);
+
+    String message;
+    if (serverMessage != null) {
+      message = serverMessage;
+    } else if (status == null) {
+      message = error.message ?? '网络请求失败';
+    } else {
+      final hint = _responseHint(raw, body);
+      final suffix = hint == null ? '' : '：$hint';
+      message = switch (status) {
+        400 =>
+          '服务器拒绝了请求（HTTP 400）$suffix。'
+              '请检查用户名、密码、两步验证码，并确认地址指向 OpenList 本身',
+        401 || 403 => '登录被拒绝（HTTP $status）$suffix',
+        404 => '地址上找不到 OpenList 接口（HTTP 404）$suffix，请检查端口和路径前缀',
+        >= 500 => 'OpenList 服务器错误（HTTP $status）$suffix',
+        _ => 'OpenList 请求失败（HTTP $status）$suffix',
+      };
+    }
+
     if (status == 401 || status == 403) {
       return SourceAuthException(message, statusCode: status);
     }
     return OpenListException(message, statusCode: status);
   }
+}
+
+/// The pieces of an OpenList address the form edits separately.
+///
+/// Ports are resolved on the way in and out: editing an existing
+/// `http://host` keeps port 80 instead of silently switching it to the
+/// OpenList default, while a new empty port means 5244 for http and the
+/// scheme's standard port for https.
+class OpenListAddress {
+  const OpenListAddress({required this.scheme, required this.host, this.port});
+
+  const OpenListAddress.empty() : scheme = httpScheme, host = '', port = null;
+
+  static const httpScheme = 'http';
+  static const httpsScheme = 'https';
+  static const defaultOpenListPort = 5244;
+
+  final String scheme;
+  final String host;
+  final int? port;
+
+  factory OpenListAddress.fromBaseUrl(String? raw) {
+    final value = (raw ?? '').trim();
+    if (value.isEmpty) return const OpenListAddress.empty();
+
+    final uri = Uri.tryParse(OpenListApi.normalizeBaseUrl(value));
+    if (uri == null || uri.host.isEmpty) {
+      return OpenListAddress(scheme: httpScheme, host: value);
+    }
+    final scheme = uri.scheme == httpsScheme ? httpsScheme : httpScheme;
+    return OpenListAddress(scheme: scheme, host: uri.host, port: uri.port);
+  }
+
+  factory OpenListAddress.fromFields({
+    required String scheme,
+    required String host,
+    String? port,
+  }) {
+    final normalizedScheme = scheme == httpsScheme ? httpsScheme : httpScheme;
+    final typedPort = int.tryParse((port ?? '').trim());
+    return OpenListAddress(
+      scheme: normalizedScheme,
+      host: host.trim(),
+      port:
+          typedPort ??
+          (normalizedScheme == httpScheme ? defaultOpenListPort : null),
+    );
+  }
+
+  String get portText => port?.toString() ?? '';
+
+  bool sameEndpoint(OpenListAddress other) {
+    return scheme == other.scheme &&
+        host.toLowerCase() == other.host.toLowerCase() &&
+        port == other.port;
+  }
+
+  String toBaseUrl() {
+    final uri = Uri(scheme: scheme, host: host, port: port);
+    return OpenListApi.normalizeBaseUrl(uri.toString());
+  }
+}
+
+/// Dio only decodes a response as JSON when the server says it is JSON.
+/// OpenList 的报错正文有时会被反代改成 text/plain，这里兜底再解一次。
+Map<String, dynamic>? _decodeBody(Object? value) {
+  if (value == null) return null;
+  if (value is Map) return _asMap(value);
+  if (value is String) {
+    final text = value.trim();
+    if (text.isEmpty) return null;
+    if (text.startsWith('{') || text.startsWith('[')) {
+      try {
+        final decoded = jsonDecode(text);
+        return decoded is Map ? _asMap(decoded) : null;
+      } on FormatException {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+String? _serverMessage(Map<String, dynamic>? body) {
+  if (body == null) return null;
+  for (final key in const ['message', 'msg', 'error']) {
+    final value = body[key];
+    if (value == null) continue;
+    final text = value.toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return null;
+}
+
+String? _responseHint(Object? raw, Map<String, dynamic>? body) {
+  if (body != null) return '响应：${_snippet(jsonEncode(body))}';
+  if (raw is! String) return null;
+  final text = raw.trim();
+  if (text.isEmpty) return null;
+  if (text.startsWith('<')) {
+    return '返回的是 HTML 网页，可能被反向代理或 WAF 拦截，或地址不是 OpenList';
+  }
+  return '响应：${_snippet(text)}';
+}
+
+String _snippet(String text, {int max = 160}) {
+  final clipped = text.length > 2000 ? text.substring(0, 2000) : text;
+  final collapsed = clipped.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (collapsed.length <= max) return collapsed;
+  return '${collapsed.substring(0, max)}…';
 }
 
 Map<String, dynamic> _asMap(Object? value) {

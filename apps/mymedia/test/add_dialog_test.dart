@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mymedia/app/providers.dart';
 import 'package:mymedia/data/app_database.dart';
 import 'package:mymedia/data/demo_seeder.dart';
-import 'package:mymedia/features/sources/add_openlist_dialog.dart';
+import 'package:mymedia/features/sources/openlist_source_dialog.dart';
 import 'package:mymedia/features/sources/sources_screen.dart';
 import 'package:mymedia/ui/theme.dart';
 
@@ -30,7 +30,7 @@ void main() {
 
     await tester.tap(find.text('添加 OpenList'));
     await tester.pumpAndSettle();
-    expect(find.byType(AddOpenListSheet), findsOneWidget);
+    expect(find.byType(OpenListSourceSheet), findsOneWidget);
     expect(find.text('连接并保存'), findsOneWidget);
 
     await tester.tapAt(const Offset(8, 8));
@@ -70,8 +70,8 @@ void main() {
     await tester.tap(find.text('添加 OpenList'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AddOpenListDialog), findsOneWidget);
-    expect(find.byType(AddOpenListSheet), findsNothing);
+    expect(find.byType(OpenListSourceDialog), findsOneWidget);
+    expect(find.byType(OpenListSourceSheet), findsNothing);
     expect(find.text('连接并保存'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
