@@ -14,19 +14,23 @@
 | 项 | 状态 |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | 38 个测试通过 |
+| `flutter test` | 56 个测试通过 |
 | macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
 | macOS debug 构建 | 通过 |
 | macOS 启动 | 通过（Impeller / Metal） |
 | macOS 媒体控制 | 已接入 audio_service Now Playing 与遥控命令（按钮待人工确认） |
 | OpenList 协议 | 本地 mock 覆盖登录、Bearer 回退、列目录、raw_url |
-| 真实 OpenList 实例 | 待联调（需要你的地址/账号） |
+| 真实 OpenList 实例 | 视频 P0 已在 Android 真机通过；音乐曲库联调待做 |
 | Android debug 构建 | 通过（debug APK 178MB，全 ABI，不代表 release 包体） |
 | Android release split | arm64 23.1MB / armeabi-v7a 20.9MB / x86_64 24.3MB |
 | Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
 | Android 后台通知 | 通过（真机 Android 17：上一首 / 播放暂停 / 下一首） |
 | Android 锁屏 / 耳机键 / 蓝牙 | 待真机验证 |
 | Windows / Linux 构建 | 需在对应系统验证 |
+| 视频 P0 · macOS 构建/启动 | 通过（media_kit 已初始化） |
+| 视频 P0 · macOS 演示视频 | 通过（本地 H.264 + AAC，画面正常） |
+| 视频 P0 · Android release split | 通过（arm64 37.4MB / v7a 34.5MB / x86_64 42.1MB） |
+| 视频 P0 · 真实 OpenList 播放 | Android 通过；macOS 待验证 |
 
 > 播放路径已接通，但演示曲目尚未做自动化点击验证；打开 App 点首页播放即可人工确认。
 
@@ -138,6 +142,46 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 - 自建 OpenList 常用 HTTP，所以 Android/macOS 已允许明文 HTTP；正式环境建议 HTTPS。
 - OpenList 的 `Authorization` 先用原始 token，若返回 401 会自动重试 `Bearer <token>`。
 
+## 演示视频
+
+无需 OpenList、账号或网络，用于验证四端视频输出：
+
+1. 打开「媒体源」；
+2. 找到「演示视频」卡片，点底部的电影图标，或卡片「更多」→「打开演示视频」；
+3. 进入「示例视频」文件夹，点「Sintel 预告片 12s.mp4」。
+
+演示视频是随包内置的 12 秒 Sintel 预告片片段（854×480，H.264 + AAC，约 820KB）。来源与许可见 [assets/videos/ATTRIBUTION.md](assets/videos/ATTRIBUTION.md)。
+
+## 视频 P0 验证
+
+视频暂时不是正式功能，只提供一条技术验证通路，用来确认 media_kit（libmpv）能否作为四端视频内核。
+
+入口：媒体源页 → OpenList 卡片或「演示视频」卡片底部的电影图标，或卡片「更多」菜单 →「视频 P0 测试」。
+
+流程：
+
+1. 输入 OpenList 目录（例如 `/Movies`），点「打开」；
+2. 点任意视频文件；
+3. 播放页右上角显示 P0 诊断：源 host、是否注入鉴权头、解析耗时、首帧耗时、分辨率、像素格式、音轨 / 字幕轨；
+4. 底部可播放 / 暂停、±10 秒、拖动 seek、切换倍速、音轨和字幕轨。
+
+先用「演示视频」确认本机解码和画面输出，再用真实 OpenList 样本逐项验证：
+
+- 1080p H.264 MP4（基础）；
+- 4K HEVC 10bit MKV（硬解/软解）；
+- 多音轨 + 内嵌 ASS 字幕；
+- 20GB 以上 remux（seek 和弱网缓冲）；
+- OpenList Web Proxy 与直链两种 `raw_url`（鉴权头、链接过期）。
+
+当前实现说明：
+
+- 视频引擎是 `MediaKitVideoEngine`，UI 只依赖 `VideoEngine` 接口；
+- 演示视频通过 `DemoVideoSource` 走完整的 `list → resolve → StreamInfo` 路径，和 OpenList 行为一致；
+- 进入视频时会暂停音乐，并切换到 movie 音频会话；
+- 诊断面板提供「用软件解码重开」，用于区分 macOS 硬解问题和纹理渲染问题；
+- P0 不写进度表、不做外挂字幕编码识别、不做 PiP，这些留给 P1；
+- Android 包体从音乐版的 arm64 23.1MB 增加到 37.4MB（含 0.8MB 演示视频），后续需要按 P0 结果决定是否接受。
+
 ## 目录结构
 
 ```
@@ -176,7 +220,10 @@ lib/
 - [x] Android 17 真机验证通知栏三键与后台播放
 - [ ] Android 真机锁屏 / 耳机键 / 蓝牙测试
 - [ ] Windows / Linux MPRIS / SMTC
-- [ ] 视频播放（下一阶段）
+- [x] 视频 P0 通路（media_kit + OpenList 目录浏览 + 诊断播放页）
+- [x] 视频 P0 演示视频（macOS 本地 H.264 + AAC 播放正常）
+- [ ] 视频 P0 真实样本验证（4K HEVC / ASS / 多音轨 / seek）
+- [ ] 视频 P1（进度、继续观看、外挂字幕、PiP）
 
 ## 已知限制
 

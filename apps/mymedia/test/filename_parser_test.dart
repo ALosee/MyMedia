@@ -28,4 +28,14 @@ void main() {
     expect(isLyricsPath('/a/b.LRC'), isTrue);
     expect(extensionOf('/a/b.M4A'), 'm4a');
   });
+
+  test('detects video and subtitle extensions', () {
+    expect(isVideoPath('/Movies/Film.2026.2160p.HEVC.mkv'), isTrue);
+    expect(isVideoPath('/Movies/Film.MP4'), isTrue);
+    expect(isVideoPath('/Movies/Film.nfo'), isFalse);
+    expect(isAudioPath('/Movies/Film.mkv'), isFalse);
+    expect(isSubtitlePath('/Movies/Film.zh.ass'), isTrue);
+    expect(isSubtitlePath('/Movies/Film.srt'), isTrue);
+    expect(isSubtitlePath('/Movies/Film.mkv'), isFalse);
+  });
 }

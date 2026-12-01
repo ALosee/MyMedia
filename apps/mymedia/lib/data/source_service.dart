@@ -2,6 +2,8 @@ import '../domain/media.dart';
 import 'app_database.dart';
 import 'demo_data.dart';
 import 'demo_source.dart';
+import 'demo_video_data.dart';
+import 'demo_video_source.dart';
 import 'openlist_api.dart';
 import 'openlist_source.dart';
 import 'secure_token_store.dart';
@@ -19,6 +21,12 @@ class SourceService {
 
     if (accountId == DemoData.sourceId) {
       final source = DemoSource();
+      _cache[accountId] = source;
+      return source;
+    }
+
+    if (accountId == DemoVideoData.sourceId) {
+      final source = DemoVideoSource();
       _cache[accountId] = source;
       return source;
     }

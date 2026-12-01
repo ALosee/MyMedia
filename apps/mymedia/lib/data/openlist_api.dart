@@ -64,7 +64,11 @@ class OpenListEntry {
     final path = pathIn(parent);
     final type = isDir
         ? MediaType.folder
-        : (isAudioPath(name) ? MediaType.audio : MediaType.unknown);
+        : isAudioPath(name)
+        ? MediaType.audio
+        : isVideoPath(name)
+        ? MediaType.video
+        : MediaType.unknown;
     return MediaItem(
       id: stableMediaId(accountId, path),
       accountId: accountId,

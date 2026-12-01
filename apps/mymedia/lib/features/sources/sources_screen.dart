@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
+import '../../data/demo_video_data.dart';
 import '../../domain/scan.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
@@ -102,6 +104,8 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                       source: source,
                       trackCount: counts[source.id] ?? 0,
                       onScan: () => _scan(source),
+                      onVideoP0: () =>
+                          context.push('/video-p0?source=${source.id}'),
                       onEdit: () => _showSourceEditor(source: source),
                       onRemove: () => _remove(source),
                     );
@@ -283,6 +287,7 @@ class _SourceCard extends StatelessWidget {
     required this.source,
     required this.trackCount,
     required this.onScan,
+    required this.onVideoP0,
     required this.onEdit,
     required this.onRemove,
   });
@@ -290,6 +295,7 @@ class _SourceCard extends StatelessWidget {
   final SourceConfig source;
   final int trackCount;
   final VoidCallback onScan;
+  final VoidCallback onVideoP0;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
 
@@ -297,6 +303,8 @@ class _SourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final isDemo = source.isDemo;
+    final isDemoVideo = source.id == DemoVideoData.sourceId;
+    final showsVideoP0 = !isDemo || isDemoVideo;
 
     return SurfaceCard(
       padding: const EdgeInsets.all(16),
@@ -315,10 +323,12 @@ class _SourceCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
-                  isDemo
+                  isDemoVideo
+                      ? Icons.movie_outlined
+                      : isDemo
                       ? Icons.auto_awesome_rounded
                       : Icons.cloud_queue_rounded,
-                  color: isDemo ? colors.muted : colors.accent,
+                  color: isDemo && !isDemoVideo ? colors.muted : colors.accent,
                   size: 19,
                 ),
               ),
@@ -338,7 +348,9 @@ class _SourceCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      isDemo
+                      isDemoVideo
+                          ? '内置演示视频 · 无需账号'
+                          : isDemo
                           ? '内置演示 · 无需账号'
                           : 'OpenList · ${source.username ?? '已配置'}',
                       maxLines: 1,
@@ -360,6 +372,13 @@ class _SourceCard extends StatelessWidget {
                 surface: false,
                 buttonSize: 32,
                 items: [
+                  if (showsVideoP0)
+                    SpringMenuItem(
+                      icon: Icons.movie_outlined,
+                      label: isDemoVideo ? '打开演示视频' : '视频 P0 测试',
+                      onTap: onVideoP0,
+                      dividerAfter: true,
+                    ),
                   if (!isDemo)
                     SpringMenuItem(
                       icon: Icons.edit_outlined,
@@ -400,13 +419,21 @@ class _SourceCard extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '根目录 ${source.rootPath} · $trackCount 首',
+                  isDemoVideo
+                      ? '示例视频 · 12 秒 · 本地打包'
+                      : '根目录 ${source.rootPath} · $trackCount 首',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: colors.muted),
                 ),
               ),
               const SizedBox(width: 10),
+              if (showsVideoP0)
+                IconButton(
+                  tooltip: isDemoVideo ? '打开演示视频' : '视频 P0 测试',
+                  onPressed: onVideoP0,
+                  icon: const Icon(Icons.movie_outlined, size: 20),
+                ),
               if (!isDemo)
                 FilledButton.tonalIcon(
                   onPressed: onScan,
@@ -415,7 +442,7 @@ class _SourceCard extends StatelessWidget {
                 )
               else
                 Text(
-                  '内置演示数据',
+                  isDemoVideo ? '内置示例视频' : '内置演示数据',
                   style: TextStyle(fontSize: 11, color: colors.muted),
                 ),
             ],

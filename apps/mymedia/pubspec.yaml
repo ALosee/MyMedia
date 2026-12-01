@@ -26,8 +26,9 @@ dependencies:
   just_audio: ^0.10.6
   just_audio_media_kit: ^2.1.0
   material_ui: ^1.1.0
-  media_kit_libs_linux: ^1.2.1
-  media_kit_libs_windows_audio: ^1.0.9
+  media_kit: ^1.2.6
+  media_kit_libs_video: ^1.0.7
+  media_kit_video: ^2.0.1
   path: ^1.9.1
   path_provider: ^2.1.6
   permission_handler: ^13.0.2
@@ -46,3 +47,4 @@ flutter:
   assets:
     - assets/audio/demo.wav
     - assets/lyrics/demo.lrc
+    - assets/videos/demo.mp4

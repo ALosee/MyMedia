@@ -27,6 +27,7 @@ class MediaItem {
   final String? remoteId;
 
   bool get isAudio => type == MediaType.audio;
+  bool get isVideo => type == MediaType.video;
   bool get isFolder => type == MediaType.folder;
 }
 

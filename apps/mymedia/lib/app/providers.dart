@@ -10,7 +10,9 @@ import '../domain/playback.dart';
 import '../domain/source_config.dart';
 import '../domain/track.dart';
 import '../playback/just_audio_engine.dart';
+import '../playback/media_kit_video_engine.dart';
 import '../playback/media_session.dart';
+import '../playback/video_engine.dart';
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final database = AppDatabase();
@@ -63,6 +65,13 @@ final audioEngineProvider = Provider<AudioEngine>((ref) {
     engine.dispose();
   });
   return engine;
+});
+
+/// P0 only: a video engine is created per player screen and disposed with it.
+/// Replacing this factory is how a future engine can be swapped without UI
+/// changes.
+final videoEngineFactoryProvider = Provider<VideoEngineFactory>((ref) {
+  return MediaKitVideoEngine.new;
 });
 
 final tracksProvider = StreamProvider<List<Track>>((ref) {

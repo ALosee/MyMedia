@@ -14,9 +14,41 @@ const audioExtensions = {
   'dff',
 };
 
+const videoExtensions = {
+  'mp4',
+  'm4v',
+  'mkv',
+  'avi',
+  'mov',
+  'wmv',
+  'flv',
+  'webm',
+  'mpg',
+  'mpeg',
+  'm2v',
+  'ts',
+  'm2ts',
+  'mts',
+  'rm',
+  'rmvb',
+  '3gp',
+  'ogv',
+  'asf',
+  'vob',
+  'divx',
+  'f4v',
+};
+
+const subtitleExtensions = {'srt', 'ass', 'ssa', 'vtt', 'sub'};
+
 const lyricsExtensions = {'lrc', 'txt'};
 
 bool isAudioPath(String path) => audioExtensions.contains(extensionOf(path));
+
+bool isVideoPath(String path) => videoExtensions.contains(extensionOf(path));
+
+bool isSubtitlePath(String path) =>
+    subtitleExtensions.contains(extensionOf(path));
 
 bool isLyricsPath(String path) => lyricsExtensions.contains(extensionOf(path));
 

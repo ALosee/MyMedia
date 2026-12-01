@@ -100,14 +100,21 @@ void main() {
     expect(item.mtime, DateTime(2026, 1, 1, 10));
   });
 
-  test('maps directories and audio extensions', () {
+  test('maps directories, audio and video extensions', () {
     final folder = OpenListEntry.fromJson({
       'name': 'Midnight Cinema',
       'is_dir': 1,
     });
+    final video = OpenListEntry.fromJson({
+      'name': 'Film.2026.2160p.HEVC.mkv',
+      'is_dir': false,
+      'size': '9876543210',
+    });
     final text = OpenListEntry.fromJson({'name': 'cover.jpg', 'is_dir': false});
 
     expect(folder.toMediaItem('acc', '/Music').type, MediaType.folder);
+    expect(video.toMediaItem('acc', '/Movies').type, MediaType.video);
+    expect(video.toMediaItem('acc', '/Movies').size, 9876543210);
     expect(text.toMediaItem('acc', '/Music').type, MediaType.unknown);
   });
 }
