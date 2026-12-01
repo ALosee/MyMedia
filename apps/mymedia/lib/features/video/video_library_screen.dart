@@ -195,7 +195,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
       return SurfaceCard(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: ListView.separated(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: EdgeInsets.zero,
           itemCount: visibleMovies.length,
           separatorBuilder: (_, _) =>
               const Divider(height: 1, indent: 88, endIndent: 12),
@@ -223,7 +223,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     return SurfaceCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: EdgeInsets.zero,
         itemCount: visibleShows.length,
         separatorBuilder: (_, _) =>
             const Divider(height: 1, indent: 80, endIndent: 12),
@@ -293,7 +293,7 @@ class _MovieTile extends StatelessWidget {
                   path: movie.posterPath,
                   icon: Icons.movie_outlined,
                   width: 72,
-                  height: 44,
+                  height: 48,
                   radius: 8,
                 ),
                 const SizedBox(width: 12),
