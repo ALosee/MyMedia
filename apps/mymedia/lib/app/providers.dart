@@ -10,6 +10,7 @@ import '../domain/playback.dart';
 import '../domain/source_config.dart';
 import '../domain/track.dart';
 import '../playback/just_audio_engine.dart';
+import '../playback/media_session.dart';
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final database = AppDatabase();
@@ -50,8 +51,14 @@ final lyricsServiceProvider = Provider<LyricsService>((ref) {
   return LyricsService(ref.watch(sourceServiceProvider));
 });
 
+/// Overridden in `main()` with the platform media session; the no-op default
+/// keeps tests and unsupported platforms working.
+final mediaSessionProvider = Provider<MediaSession>((ref) {
+  return const NoopMediaSession();
+});
+
 final audioEngineProvider = Provider<AudioEngine>((ref) {
-  final engine = JustAudioEngine();
+  final engine = JustAudioEngine(ref.watch(mediaSessionProvider));
   ref.onDispose(() {
     engine.dispose();
   });

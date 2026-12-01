@@ -18,12 +18,13 @@
 | macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
 | macOS debug 构建 | 通过 |
 | macOS 启动 | 通过（Impeller / Metal） |
+| macOS 媒体控制 | 已接入 audio_service Now Playing 与遥控命令（按钮待人工确认） |
 | OpenList 协议 | 本地 mock 覆盖登录、Bearer 回退、列目录、raw_url |
 | 真实 OpenList 实例 | 待联调（需要你的地址/账号） |
 | Android debug 构建 | 通过（debug APK 178MB，全 ABI，不代表 release 包体） |
 | Android release split | arm64 23.1MB / armeabi-v7a 20.9MB / x86_64 24.3MB |
 | Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
-| Android 后台通知 | 通过（模拟器 release 包：通知栏、暂停/继续） |
+| Android 后台通知 | 通过（真机 Android 17：上一首 / 播放暂停 / 下一首） |
 | Android 锁屏 / 耳机键 / 蓝牙 | 待真机验证 |
 | Windows / Linux 构建 | 需在对应系统验证 |
 
@@ -172,7 +173,7 @@ lib/
 - [x] Android debug + release split 构建
 - [ ] 真实 OpenList 设备联调
 - [x] Android 通知权限运行时请求
-- [x] Android 16 模拟器验证通知栏与后台播放（release 包）
+- [x] Android 17 真机验证通知栏三键与后台播放
 - [ ] Android 真机锁屏 / 耳机键 / 蓝牙测试
 - [ ] Windows / Linux MPRIS / SMTC
 - [ ] 视频播放（下一阶段）
@@ -184,7 +185,7 @@ lib/
 - 未做离线缓存 / 下载；播放依赖网络。
 - 扫描只做 upsert/更新，不自动删除源里已经消失的文件；移除媒体源会删除该源的本地索引。
 - Windows / Linux 系统媒体键与 MPRIS/SMTC 未接；App 需保持运行。
-- Android 通知栏与后台暂停/继续已在 Android 16 模拟器验证；锁屏、耳机键、蓝牙和真机省电策略仍待验证。
+- Android 通知栏的上一首 / 播放暂停 / 下一首已在 Android 17 真机验证；macOS 通过 audio_service 接入 Now Playing，遥控按钮待人工确认；锁屏、耳机键、蓝牙和真机省电策略仍待验证。
 - M4A 的 moov 在文件尾部时，远程标签解析可能失败，会回退文件名。
 - LRC 目前按 UTF-8 读取，GBK 歌词可能乱码。
 - 播放列表表已建，UI 未做。

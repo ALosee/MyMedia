@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../domain/playback.dart';
 import '../../domain/track.dart';
+import '../../playback/media_session.dart';
 
 final playerControllerProvider =
     NotifierProvider<PlayerController, PlayerViewState>(PlayerController.new);
 
-class PlayerController extends Notifier<PlayerViewState> {
+class PlayerController extends Notifier<PlayerViewState>
+    implements MediaCommandTarget {
   late final AudioEngine _engine;
+  late final MediaSession _mediaSession;
   StreamSubscription<AudioEngineState>? _subscription;
   int _loadGeneration = 0;
   bool _handlingCompletion = false;
@@ -19,8 +22,11 @@ class PlayerController extends Notifier<PlayerViewState> {
   @override
   PlayerViewState build() {
     _engine = ref.watch(audioEngineProvider);
+    _mediaSession = ref.watch(mediaSessionProvider);
+    _mediaSession.attach(this);
     _subscription = _engine.state.listen(_onEngineState);
     ref.onDispose(() {
+      _mediaSession.attach(null);
       _subscription?.cancel();
     });
     return const PlayerViewState();
@@ -176,10 +182,26 @@ class PlayerController extends Notifier<PlayerViewState> {
   Future<void> togglePlayPause() async {
     if (state.currentTrack == null) return;
     if (state.isPlaying) {
-      await _engine.pause();
+      await mediaPause();
     } else {
-      await _engine.play();
+      await mediaPlay();
     }
+  }
+
+  @override
+  Future<void> mediaPlay() async {
+    if (!state.hasTrack || state.isPlaying) return;
+    final duration = state.duration;
+    if (duration != null && state.position >= duration) {
+      await _engine.seek(Duration.zero);
+    }
+    await _engine.play();
+  }
+
+  @override
+  Future<void> mediaPause() async {
+    if (!state.hasTrack) return;
+    await _engine.pause();
   }
 
   Future<void> next() async {
@@ -201,6 +223,18 @@ class PlayerController extends Notifier<PlayerViewState> {
         : previous;
     await playQueue(state.queue, index);
   }
+
+  @override
+  Future<void> mediaNext() => next();
+
+  @override
+  Future<void> mediaPrevious() => previous();
+
+  @override
+  Future<void> mediaSeek(Duration position) => seek(position);
+
+  @override
+  Future<void> mediaStop() => _engine.pause();
 
   int? _nextIndex() {
     if (state.shuffle && state.queue.length > 1) {

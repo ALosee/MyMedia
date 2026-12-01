@@ -4,13 +4,16 @@ import 'dart:io';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart' as background;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import '../domain/media.dart';
 import '../domain/playback.dart';
+import 'media_session.dart';
 
 class JustAudioEngine implements AudioEngine {
+  JustAudioEngine(this._mediaSession);
+
+  final MediaSession _mediaSession;
   final StreamController<AudioEngineState> _controller =
       StreamController<AudioEngineState>.broadcast();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
@@ -73,6 +76,7 @@ class JustAudioEngine implements AudioEngine {
     _subscriptions.add(
       player.durationStream.listen((duration) {
         if (duration != null) {
+          _mediaSession.updateDuration(duration);
           _emit(_state.copyWith(duration: duration));
         }
       }),
@@ -107,6 +111,9 @@ class JustAudioEngine implements AudioEngine {
     PlaybackMetadata? metadata,
   }) async {
     final player = await _ensurePlayer();
+    if (metadata != null) {
+      _mediaSession.startTrack(metadata);
+    }
     _emit(
       AudioEngineState(
         processingState: AudioProcessingState.loading,
@@ -117,10 +124,11 @@ class JustAudioEngine implements AudioEngine {
 
     try {
       await player.setAudioSource(
-        _sourceFor(stream, metadata),
+        _sourceFor(stream),
         initialPosition: startAt,
         preload: true,
       );
+      _mediaSession.updateDuration(player.duration);
       _emit(
         _state.copyWith(
           processingState: AudioProcessingState.ready,
@@ -140,24 +148,13 @@ class JustAudioEngine implements AudioEngine {
     }
   }
 
-  AudioSource _sourceFor(StreamInfo stream, PlaybackMetadata? metadata) {
-    final tag = metadata == null
-        ? null
-        : background.MediaItem(
-            id: metadata.id,
-            title: metadata.title,
-            artist: metadata.artist,
-            album: metadata.album,
-            artUri: metadata.artUri,
-          );
-
+  AudioSource _sourceFor(StreamInfo stream) {
     if (stream.isLocalFile) {
-      return AudioSource.file(stream.uri.toFilePath(), tag: tag);
+      return AudioSource.file(stream.uri.toFilePath());
     }
     return AudioSource.uri(
       stream.uri,
       headers: stream.headers.isEmpty ? null : stream.headers,
-      tag: tag,
     );
   }
 
@@ -203,6 +200,7 @@ class JustAudioEngine implements AudioEngine {
 
   void _emit(AudioEngineState next) {
     _state = next;
+    _mediaSession.updatePlayback(next);
     if (!_controller.isClosed) {
       _controller.add(next);
     }

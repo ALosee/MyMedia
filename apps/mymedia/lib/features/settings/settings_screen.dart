@@ -34,6 +34,7 @@ class SettingsScreen extends ConsumerWidget {
     final platform = _platformName();
     final backgroundReady =
         defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS;
 
     return PageContainer(
@@ -106,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.headphones_rounded,
                   title: '后台媒体控制',
                   subtitle: backgroundReady
-                      ? 'just_audio_background 已启用'
+                      ? _backgroundControlDescription()
                       : '桌面端 MPRIS / SMTC 待 M1 接入',
                   ok: backgroundReady,
                 ),
@@ -216,6 +217,15 @@ class SettingsScreen extends ConsumerWidget {
       TargetPlatform.linux => 'Linux',
       TargetPlatform.iOS => 'iOS',
       TargetPlatform.fuchsia => 'Fuchsia',
+    };
+  }
+
+  String _backgroundControlDescription() {
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android => '通知栏 / 锁屏媒体控制已启用',
+      TargetPlatform.iOS => '锁屏 / 控制中心媒体控制已启用',
+      TargetPlatform.macOS => 'Now Playing 媒体控制已启用',
+      _ => '后台媒体控制已启用',
     };
   }
 
