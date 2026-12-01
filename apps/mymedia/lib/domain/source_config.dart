@@ -8,6 +8,7 @@ class SourceConfig {
     this.baseUrl,
     this.username,
     this.rootPath = '/',
+    this.videoRootPath = '/',
     this.createdAt,
   });
 
@@ -17,6 +18,7 @@ class SourceConfig {
   final String? baseUrl;
   final String? username;
   final String rootPath;
+  final String videoRootPath;
   final DateTime? createdAt;
 
   bool get isDemo => kind == SourceKind.demo;
@@ -26,6 +28,7 @@ class SourceConfig {
     String? baseUrl,
     String? username,
     String? rootPath,
+    String? videoRootPath,
   }) {
     return SourceConfig(
       id: id,
@@ -34,6 +37,7 @@ class SourceConfig {
       baseUrl: baseUrl ?? this.baseUrl,
       username: username ?? this.username,
       rootPath: rootPath ?? this.rootPath,
+      videoRootPath: videoRootPath ?? this.videoRootPath,
       createdAt: createdAt,
     );
   }

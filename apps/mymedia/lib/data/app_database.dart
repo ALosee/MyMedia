@@ -4,6 +4,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import '../domain/media.dart';
 import '../domain/source_config.dart';
 import '../domain/track.dart' as domain;
+import '../domain/video.dart' as video_domain;
 
 part 'app_database.g.dart';
 
@@ -15,6 +16,7 @@ class Sources extends Table {
   TextColumn get baseUrl => text().nullable()();
   TextColumn get username => text().nullable()();
   TextColumn get rootPath => text().withDefault(const Constant('/'))();
+  TextColumn get videoRootPath => text().withDefault(const Constant('/'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get lastConnectedAt => dateTime().nullable()();
 
@@ -44,6 +46,47 @@ class Tracks extends Table {
   TextColumn get metadataState =>
       text().withDefault(const Constant('pending'))();
   TextColumn get mediaType => text().withDefault(const Constant('audio'))();
+  DateTimeColumn get lastSeenAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('VideoProgressRow')
+class VideoProgress extends Table {
+  TextColumn get id => text()();
+  TextColumn get accountId => text()();
+  TextColumn get path => text()();
+  TextColumn get title => text()();
+  IntColumn get positionMs => integer().withDefault(const Constant(0))();
+  IntColumn get durationMs => integer().nullable()();
+  BoolColumn get completed => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('VideoRow')
+class Videos extends Table {
+  TextColumn get id => text()();
+  TextColumn get accountId => text()();
+  TextColumn get path => text()();
+  TextColumn get title => text()();
+  TextColumn get kind => text().withDefault(const Constant('movie'))();
+  TextColumn get showTitle => text().nullable()();
+  TextColumn get showDisplayTitle => text().nullable()();
+  IntColumn get season => integer().nullable()();
+  IntColumn get episode => integer().nullable()();
+  IntColumn get year => integer().nullable()();
+  IntColumn get size => integer().nullable()();
+  DateTimeColumn get mtime => dateTime().nullable()();
+  TextColumn get format => text().nullable()();
+  IntColumn get durationMs => integer().nullable()();
+  TextColumn get posterPath => text().nullable()();
+  TextColumn get overview => text().nullable()();
+  IntColumn get tmdbId => integer().nullable()();
+  TextColumn get metadataState => text().withDefault(const Constant('local'))();
   DateTimeColumn get lastSeenAt => dateTime().nullable()();
 
   @override
@@ -89,7 +132,16 @@ class PlaylistItems extends Table {
 }
 
 @DriftDatabase(
-  tables: [Sources, Tracks, Settings, Favorites, Playlists, PlaylistItems],
+  tables: [
+    Sources,
+    Tracks,
+    Settings,
+    Favorites,
+    Playlists,
+    PlaylistItems,
+    VideoProgress,
+    Videos,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'mymedia'));
@@ -97,7 +149,44 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+    },
+    // Migrations are written defensively: `createTable` is IF NOT EXISTS and
+    // columns are checked first. That also recovers an install where an
+    // earlier migration failed halfway through.
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(videoProgress);
+        if (!await _columnExists('sources', 'video_root_path')) {
+          await m.addColumn(sources, sources.videoRootPath);
+        }
+      }
+      if (from < 3) {
+        await m.createTable(videos);
+      }
+      if (from < 4) {
+        if (!await _columnExists('videos', 'show_display_title')) {
+          await m.addColumn(videos, videos.showDisplayTitle);
+        }
+        if (!await _columnExists('videos', 'overview')) {
+          await m.addColumn(videos, videos.overview);
+        }
+        if (!await _columnExists('videos', 'tmdb_id')) {
+          await m.addColumn(videos, videos.tmdbId);
+        }
+      }
+    },
+  );
+
+  Future<bool> _columnExists(String table, String column) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    return rows.any((row) => row.read<String>('name') == column);
+  }
 
   Stream<List<SourceRow>> watchSources() {
     return (select(
@@ -123,6 +212,7 @@ class AppDatabase extends _$AppDatabase {
     required String baseUrl,
     required String username,
     required String rootPath,
+    required String videoRootPath,
     required DateTime lastConnectedAt,
   }) {
     return (update(sources)..where((table) => table.id.equals(id))).write(
@@ -131,8 +221,15 @@ class AppDatabase extends _$AppDatabase {
         baseUrl: Value(baseUrl),
         username: Value(username),
         rootPath: Value(rootPath),
+        videoRootPath: Value(videoRootPath),
         lastConnectedAt: Value(lastConnectedAt),
       ),
+    );
+  }
+
+  Future<void> updateSourceLabel(String id, String label) {
+    return (update(sources)..where((table) => table.id.equals(id))).write(
+      SourcesCompanion(label: Value(label)),
     );
   }
 
@@ -166,6 +263,90 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> deleteAllTracks() => delete(tracks).go();
+
+  Stream<List<VideoProgressRow>> watchContinueWatching({int limit = 12}) {
+    return (select(videoProgress)
+          ..where(
+            (table) =>
+                table.completed.equals(false) &
+                table.positionMs.isBiggerThanValue(5000),
+          )
+          ..orderBy([
+            (table) => OrderingTerm(
+              expression: table.updatedAt,
+              mode: OrderingMode.desc,
+            ),
+          ])
+          ..limit(limit))
+        .watch();
+  }
+
+  Stream<List<VideoRow>> watchVideos() {
+    return (select(
+      videos,
+    )..orderBy([(table) => OrderingTerm(expression: table.title)])).watch();
+  }
+
+  Future<List<VideoRow>> getVideos() => select(videos).get();
+
+  Future<List<VideoRow>> getVideosForAccount(String accountId) {
+    return (select(
+      videos,
+    )..where((table) => table.accountId.equals(accountId))).get();
+  }
+
+  Future<void> updateVideo(String id, VideosCompanion data) {
+    return (update(videos)..where((table) => table.id.equals(id))).write(data);
+  }
+
+  Future<void> upsertVideos(List<VideosCompanion> rows) {
+    return batch((batch) => batch.insertAllOnConflictUpdate(videos, rows));
+  }
+
+  Future<void> deleteStaleVideos(String accountId, DateTime scanStartedAt) {
+    return (delete(videos)..where(
+          (table) =>
+              table.accountId.equals(accountId) &
+              table.lastSeenAt.isSmallerThanValue(scanStartedAt),
+        ))
+        .go();
+  }
+
+  Future<void> deleteVideosForAccount(String accountId) {
+    return (delete(
+      videos,
+    )..where((table) => table.accountId.equals(accountId))).go();
+  }
+
+  Stream<List<VideoProgressRow>> watchVideoProgress() {
+    return (select(videoProgress)..orderBy([
+          (table) => OrderingTerm(
+            expression: table.updatedAt,
+            mode: OrderingMode.desc,
+          ),
+        ]))
+        .watch();
+  }
+
+  Future<VideoProgressRow?> getVideoProgress(String id) {
+    return (select(
+      videoProgress,
+    )..where((table) => table.id.equals(id))).getSingleOrNull();
+  }
+
+  Future<void> upsertVideoProgress(VideoProgressCompanion row) {
+    return into(videoProgress).insertOnConflictUpdate(row);
+  }
+
+  Future<void> deleteVideoProgress(String id) {
+    return (delete(videoProgress)..where((table) => table.id.equals(id))).go();
+  }
+
+  Future<void> deleteVideoProgressForAccount(String accountId) {
+    return (delete(
+      videoProgress,
+    )..where((table) => table.accountId.equals(accountId))).go();
+  }
 
   Stream<List<FavoriteRow>> watchFavorites() => select(favorites).watch();
 
@@ -214,7 +395,49 @@ extension SourceRowMapper on SourceRow {
       baseUrl: baseUrl,
       username: username,
       rootPath: rootPath,
+      videoRootPath: videoRootPath,
       createdAt: createdAt,
+    );
+  }
+}
+
+extension VideoRowMapper on VideoRow {
+  video_domain.VideoItem toDomain() {
+    return video_domain.VideoItem(
+      id: id,
+      accountId: accountId,
+      path: path,
+      title: title,
+      kind: kind == video_domain.VideoKind.episode.name
+          ? video_domain.VideoKind.episode
+          : video_domain.VideoKind.movie,
+      showTitle: showTitle,
+      showDisplayTitle: showDisplayTitle,
+      season: season,
+      episode: episode,
+      year: year,
+      size: size,
+      mtime: mtime,
+      format: format,
+      duration: durationMs == null ? null : Duration(milliseconds: durationMs!),
+      posterPath: posterPath,
+      overview: overview,
+      tmdbId: tmdbId,
+    );
+  }
+}
+
+extension VideoProgressRowMapper on VideoProgressRow {
+  video_domain.VideoProgressEntry toDomain() {
+    return video_domain.VideoProgressEntry(
+      id: id,
+      accountId: accountId,
+      path: path,
+      title: title,
+      position: Duration(milliseconds: positionMs),
+      duration: durationMs == null ? null : Duration(milliseconds: durationMs!),
+      completed: completed,
+      updatedAt: updatedAt,
     );
   }
 }

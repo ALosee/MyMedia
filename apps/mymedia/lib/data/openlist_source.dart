@@ -55,6 +55,12 @@ class OpenListSource implements MediaSource {
   }
 
   @override
+  Future<StreamInfo> refresh(MediaItem item) {
+    _cache.invalidate(item.id);
+    return resolve(item);
+  }
+
+  @override
   Future<List<MediaItem>> search(String keyword, {String? path}) async {
     final items = await list(path ?? rootPath);
     final query = keyword.toLowerCase();

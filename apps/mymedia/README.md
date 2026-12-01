@@ -14,7 +14,7 @@
 | 项 | 状态 |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | 56 个测试通过 |
+| `flutter test` | 73 个测试通过 |
 | macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
 | macOS debug 构建 | 通过 |
 | macOS 启动 | 通过（Impeller / Metal） |
@@ -29,8 +29,11 @@
 | Windows / Linux 构建 | 需在对应系统验证 |
 | 视频 P0 · macOS 构建/启动 | 通过（media_kit 已初始化） |
 | 视频 P0 · macOS 演示视频 | 通过（本地 H.264 + AAC，画面正常） |
-| 视频 P0 · Android release split | 通过（arm64 37.4MB / v7a 34.5MB / x86_64 42.1MB） |
+| 视频 P0 · Android release split | 通过（arm64 37.4MB / v7a 34.6MB / x86_64 42.2MB） |
 | 视频 P0 · 真实 OpenList 播放 | Android 通过；macOS 待验证 |
+| 视频 P1 · 视频库（电影 / 剧集） | Widget test 通过；待人工走查 |
+| 视频 P1 · 扫描 / 续播 / 继续观看 | 已实现；待真机走查 |
+| 视频 P1 · TMDB 刮削 | API / 服务单测通过；待真实 Key 走查 |
 
 > 播放路径已接通，但演示曲目尚未做自动化点击验证；打开 App 点首页播放即可人工确认。
 
@@ -116,23 +119,31 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 "$ANDROID_HOME/platform-tools/adb" install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
-## 演示曲库
+## 演示媒体
 
-无需任何账号：
+内置一个「演示媒体」源，同时包含 3 张演示专辑（6 首）和一个示例视频，无需账号、OpenList 或网络。
+
+音频：
 
 1. 打开 App，首页点“从这里开始”的播放按钮；
 2. 底部出现迷你播放器；
 3. 点迷你播放器进入 Now Playing；
 4. 点“歌词”查看内置 LRC，点“队列”看播放列表。
 
-演示音频是生成的正弦和弦 WAV，仅用于验证播放链路与 UI，不是正式音乐。
+视频：
+
+1. 打开底部「视频」Tab；
+2. 「电影」分类里点「Sintel」播放；
+3. 播放后首页会出现「继续观看」。
+
+演示音频是生成的正弦和弦 WAV；演示视频是随包内置的 12 秒 Sintel 预告片片段（854×480，H.264 + AAC，约 820KB）。来源与许可见 [assets/videos/ATTRIBUTION.md](assets/videos/ATTRIBUTION.md)。
 
 ## 接入 OpenList
 
 1. 在 NAS / VPS / Docker 上部署 OpenList；
 2. 进入「媒体源」→「添加 OpenList」；
 3. 填地址（例如 `http://192.168.1.10:5244`）、用户名、密码、可选 OTP、音乐根目录（例如 `/Music`）；
-4. 点「连接并保存」；成功后回到媒体源页点「扫描曲库」；
+4. 点「连接并保存」；成功后回到媒体源页点「扫描全部」（会依次扫描音频、视频，并按需调用 TMDB）；
 5. 曲库页播放；曲目右侧菜单可设置「下一首播放」或「加入队列」；标题/封面等元数据会在首次播放时自动读取。
 
 说明：
@@ -142,21 +153,39 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 - 自建 OpenList 常用 HTTP，所以 Android/macOS 已允许明文 HTTP；正式环境建议 HTTPS。
 - OpenList 的 `Authorization` 先用原始 token，若返回 401 会自动重试 `Bearer <token>`。
 
-## 演示视频
+## 视频 P1（当前）
 
-无需 OpenList、账号或网络，用于验证四端视频输出：
+- 新增「视频」tab：**文件夹无关的视频库**，按「电影 / 剧集」分类展示；
+- 媒体源可以分别设置「音乐根目录」和「视频根目录」；主操作是「扫描全部」，单项「扫描音频 / 扫描视频」收在卡片「更多」菜单里；
+- 扫描递归遍历视频根目录，按文件名和目录名分类：
+  - 电影：`Inception.2010.1080p...` → 片名 + 年份；
+  - 剧集：`S02E03` / `1x04` / `第5集` / `Season 03/05 - ...` → 剧名 + 季 + 集；
+- 电影直接播放；剧集先进入剧集页，再按季选集播放；
+- 播放中每 5 秒写入视频进度，暂停、退出和 seek 也会写；
+- 首页出现「继续观看」，点卡片从上次位置续播，播放页也可以「从头播放」；
+- 403 / 播放错误会自动失效 `ResolverCache`，从当前位置重新解析一次（30 秒内最多一次）；
+- 复用 P0 播放器的音轨 / 字幕轨 / 倍速 / seek；诊断面板默认关闭。
 
-1. 打开「媒体源」；
-2. 找到「演示视频」卡片，点底部的电影图标，或卡片「更多」→「打开演示视频」；
-3. 进入「示例视频」文件夹，点「Sintel 预告片 12s.mp4」。
+### TMDB 刮削
 
-演示视频是随包内置的 12 秒 Sintel 预告片片段（854×480，H.264 + AAC，约 820KB）。来源与许可见 [assets/videos/ATTRIBUTION.md](assets/videos/ATTRIBUTION.md)。
+- 设置 → 视频 → TMDB 刮削，填入 v3 API Key 或 v4 Read Access Token；
+- Token 只保存在系统钥匙串，不写入 SQLite；
+- 扫描全部 / 扫描视频时，先建立本地索引，再对未刮削的电影 / 剧集调用 TMDB：
+  - 电影逐条匹配；
+  - 剧集按剧名匹配一次，把剧名、年份、简介、海报写到所有剧集；
+- 标题、简介使用 `zh-CN`；海报下载到本地 `video_posters` 缓存，列表离线也能显示；
+- 匹配失败的条目保留本地标题，下次扫描会重试；
+- 未配置 Token 时只做本地文件名分类，扫描完成后提示去设置。
+
+「演示媒体」会同时提供 6 首演示音频和「Sintel」视频，视频库里直接可见。
+
+仍待：手动「重新刮削」入口、季/集级标题、NFO 支持、外挂字幕编码识别、PiP、桌面原生全屏、自动下一集、缩略图。
 
 ## 视频 P0 验证
 
-视频暂时不是正式功能，只提供一条技术验证通路，用来确认 media_kit（libmpv）能否作为四端视频内核。
+P0 技术验证通路仍然保留，用来确认 media_kit（libmpv）能否作为四端视频内核。
 
-入口：媒体源页 → OpenList 卡片或「演示视频」卡片底部的电影图标，或卡片「更多」菜单 →「视频 P0 测试」。
+入口：媒体源页 → OpenList 卡片「更多」→「浏览原始目录（P0）」。演示媒体不再单独暴露原始目录。
 
 流程：
 
@@ -165,7 +194,7 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 3. 播放页右上角显示 P0 诊断：源 host、是否注入鉴权头、解析耗时、首帧耗时、分辨率、像素格式、音轨 / 字幕轨；
 4. 底部可播放 / 暂停、±10 秒、拖动 seek、切换倍速、音轨和字幕轨。
 
-先用「演示视频」确认本机解码和画面输出，再用真实 OpenList 样本逐项验证：
+先用内置「Sintel」确认本机解码和画面输出，再用真实 OpenList 样本逐项验证：
 
 - 1080p H.264 MP4（基础）；
 - 4K HEVC 10bit MKV（硬解/软解）；
@@ -176,10 +205,10 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 当前实现说明：
 
 - 视频引擎是 `MediaKitVideoEngine`，UI 只依赖 `VideoEngine` 接口；
-- 演示视频通过 `DemoVideoSource` 走完整的 `list → resolve → StreamInfo` 路径，和 OpenList 行为一致；
+- 演示视频通过 `DemoSource` 的视频分支走完整的 `list → resolve → StreamInfo` 路径，和 OpenList 行为一致；
 - 进入视频时会暂停音乐，并切换到 movie 音频会话；
 - 诊断面板提供「用软件解码重开」，用于区分 macOS 硬解问题和纹理渲染问题；
-- P0 不写进度表、不做外挂字幕编码识别、不做 PiP，这些留给 P1；
+- P1 已加入进度表、续播和继续观看；外挂字幕编码、PiP、原生全屏仍是后续；
 - Android 包体从音乐版的 arm64 23.1MB 增加到 37.4MB（含 0.8MB 演示视频），后续需要按 P0 结果决定是否接受。
 
 ## 目录结构
@@ -223,11 +252,13 @@ lib/
 - [x] 视频 P0 通路（media_kit + OpenList 目录浏览 + 诊断播放页）
 - [x] 视频 P0 演示视频（macOS 本地 H.264 + AAC 播放正常）
 - [ ] 视频 P0 真实样本验证（4K HEVC / ASS / 多音轨 / seek）
-- [ ] 视频 P1（进度、继续观看、外挂字幕、PiP）
+- [x] 视频 P1 基础（视频库、电影 / 剧集分类、扫描、续播 / 继续观看、视频根目录）
+- [x] 视频 P1 · TMDB 刮削（标题、年份、简介、海报；本地缓存）
+- [ ] 视频 P1 增强（手动重刮、季/集标题、NFO、外挂字幕、PiP、原生全屏、自动下一集）
 
 ## 已知限制
 
-- 只做音乐；视频、字幕、PiP、HDR 未开始。
+- 视频已有文件夹无关的 P1 基础与 TMDB 刮削；NFO、季/集级标题、外挂字幕、PiP、HDR、离线缓存尚未开始。
 - 液态玻璃是 `BackdropFilter` + 自绘路径近似，低端机建议设为「无」或「标准」；内容卡片保持实色，避免滚动时大面积模糊。
 - 未做离线缓存 / 下载；播放依赖网络。
 - 扫描只做 upsert/更新，不自动删除源里已经消失的文件；移除媒体源会删除该源的本地索引。

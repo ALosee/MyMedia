@@ -27,6 +27,8 @@ class SettingsScreen extends ConsumerWidget {
         LiquidGlassMode.standard;
     final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
     final sources = ref.watch(sourcesProvider).value ?? const <SourceConfig>[];
+    final tmdbToken = ref.watch(tmdbTokenProvider);
+    final tmdbConfigured = (tmdbToken.value ?? '').trim().isNotEmpty;
     final player = ref.watch(playerControllerProvider);
     final openListCount = sources
         .where((source) => source.kind == SourceKind.openList)
@@ -112,6 +114,22 @@ class SettingsScreen extends ConsumerWidget {
                   ok: backgroundReady,
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 26),
+          const SectionHeader(title: '视频'),
+          _SettingsCard(
+            child: _InfoTile(
+              icon: Icons.movie_filter_outlined,
+              title: 'TMDB 刮削',
+              subtitle: tmdbToken.when(
+                data: (token) => (token ?? '').trim().isEmpty
+                    ? '未配置 · 扫描视频后只做本地分类'
+                    : '已配置 · 扫描视频时获取海报和简介',
+                loading: () => '读取中…',
+                error: (_, _) => '读取失败',
+              ),
+              onTap: () => _showTmdbDialog(context, tmdbConfigured),
             ),
           ),
           const SizedBox(height: 26),
@@ -574,6 +592,141 @@ class _SplitThemePreview extends StatelessWidget {
   }
 }
 
+Future<void> _showTmdbDialog(BuildContext context, bool hasToken) async {
+  final saved = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _TmdbTokenDialog(hasToken: hasToken),
+  );
+  if (saved == true && context.mounted) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('TMDB 配置已更新')));
+  }
+}
+
+class _TmdbTokenDialog extends ConsumerStatefulWidget {
+  const _TmdbTokenDialog({required this.hasToken});
+
+  final bool hasToken;
+
+  @override
+  ConsumerState<_TmdbTokenDialog> createState() => _TmdbTokenDialogState();
+}
+
+class _TmdbTokenDialogState extends ConsumerState<_TmdbTokenDialog> {
+  final TextEditingController _controller = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final token = _controller.text.trim();
+    if (token.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(secureTokenStoreProvider).saveTmdbToken(token);
+      ref.invalidate(tmdbTokenProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '保存失败：${error.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _clear() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(secureTokenStoreProvider).deleteTmdbToken();
+      ref.invalidate(tmdbTokenProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '清除失败：${error.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return GlassDialog(
+      title: 'TMDB 刮削',
+      actions: [
+        if (widget.hasToken)
+          TextButton(
+            onPressed: _saving ? null : _clear,
+            child: const Text('清除'),
+          ),
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('保存'),
+        ),
+      ],
+      child: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '填入 TMDB v3 API Key 或 v4 Read Access Token。Token 只保存在系统钥匙串；扫描视频时用于查询海报、简介和本地化标题。',
+              style: TextStyle(fontSize: 12, height: 1.55, color: colors.muted),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _controller,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(
+                labelText: 'API Key / Read Access Token',
+                hintText: widget.hasToken ? '已保存；输入新值可替换' : '粘贴 TMDB API Key',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '获取方式：TMDB → Settings → API',
+              style: TextStyle(fontSize: 10.5, color: colors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsCard extends StatelessWidget {
   const _SettingsCard({required this.child});
 
@@ -614,6 +767,7 @@ class _InfoTile extends StatelessWidget {
     final colors = context.appColors;
     return ListTile(
       onTap: onTap,
+      hoverColor: Colors.transparent,
       contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       leading: Container(
         width: 32,

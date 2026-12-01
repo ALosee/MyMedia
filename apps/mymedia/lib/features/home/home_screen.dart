@@ -6,12 +6,14 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
+import '../../domain/video.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/spring_press.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
 import '../player/playlist_button.dart';
+import '../video/video_play_request.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -35,6 +37,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final albums = ref.watch(albumsProvider);
     final artists = ref.watch(artistsProvider);
     final sources = ref.watch(sourcesProvider).value ?? const <SourceConfig>[];
+    final sourceIds = sources.map((source) => source.id).toSet();
+    final continueWatching =
+        (ref.watch(continueWatchingProvider).value ??
+                const <VideoProgressEntry>[])
+            .where((entry) => sourceIds.contains(entry.accountId))
+            .toList();
     final player = ref.watch(playerControllerProvider);
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
     final controller = ref.read(playerControllerProvider.notifier);
@@ -201,6 +209,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           ),
                         ),
+                        if (continueWatching.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: SectionHeader(
+                              title: '继续观看',
+                              actionLabel: '全部视频',
+                              onAction: () => context.go('/videos'),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: 104,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: continueWatching.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 12),
+                                itemBuilder: (context, index) {
+                                  final progress = continueWatching[index];
+                                  return _ContinueVideoCard(
+                                    progress: progress,
+                                    onTap: () => context.push(
+                                      '/video-player',
+                                      extra: VideoPlayRequest(
+                                        accountId: progress.accountId,
+                                        item: progress.toMediaItem(),
+                                        startAt: progress.position,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                        ],
                         if (albums.isNotEmpty) ...[
                           SliverToBoxAdapter(
                             child: SectionHeader(
@@ -559,6 +602,96 @@ class _StatData {
   final String label;
   final String value;
   final IconData icon;
+}
+
+class _ContinueVideoCard extends StatelessWidget {
+  const _ContinueVideoCard({required this.progress, required this.onTap});
+
+  final VideoProgressEntry progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final duration = progress.duration;
+    return SizedBox(
+      width: 270,
+      child: SurfaceCard(
+        padding: EdgeInsets.zero,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      colors.accent.withValues(alpha: 0.30),
+                      colors.surfaceAlt,
+                    ],
+                  ),
+                ),
+                child: Icon(
+                  Icons.movie_outlined,
+                  size: 24,
+                  color: colors.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      progress.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: progress.fraction,
+                        minHeight: 3,
+                        backgroundColor: colors.surfaceAlt,
+                        color: colors.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      duration == null
+                          ? '看到 ${formatDuration(progress.position)}'
+                          : '${formatDuration(progress.position)} / '
+                                '${formatDuration(duration)}',
+                      style: TextStyle(fontSize: 10, color: colors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.play_circle_outline_rounded,
+                size: 20,
+                color: colors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SourceRow extends StatelessWidget {

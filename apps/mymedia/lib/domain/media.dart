@@ -74,6 +74,10 @@ abstract class MediaSource {
 
   Future<StreamInfo> resolve(MediaItem item);
 
+  /// Resolves a fresh stream URL after a 403 / expired link. Sources with a
+  /// resolver cache should invalidate the item first.
+  Future<StreamInfo> refresh(MediaItem item) => resolve(item);
+
   Future<List<MediaItem>> search(String keyword, {String? path});
 
   /// Reads a small text sidecar (for example a .lrc file).

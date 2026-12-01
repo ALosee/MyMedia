@@ -6,9 +6,13 @@ import '../data/lyrics_service.dart';
 import '../data/metadata_service.dart';
 import '../data/secure_token_store.dart';
 import '../data/source_service.dart';
+import '../data/video_library_service.dart';
+import '../data/video_metadata_service.dart';
+import '../data/video_progress_service.dart';
 import '../domain/playback.dart';
 import '../domain/source_config.dart';
 import '../domain/track.dart';
+import '../domain/video.dart';
 import '../playback/just_audio_engine.dart';
 import '../playback/media_kit_video_engine.dart';
 import '../playback/media_session.dart';
@@ -24,6 +28,10 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 
 final secureTokenStoreProvider = Provider<SecureTokenStore>((ref) {
   return SecureTokenStore();
+});
+
+final tmdbTokenProvider = FutureProvider<String?>((ref) {
+  return ref.watch(secureTokenStoreProvider).readTmdbToken();
 });
 
 final sourceServiceProvider = Provider<SourceService>((ref) {
@@ -72,6 +80,87 @@ final audioEngineProvider = Provider<AudioEngine>((ref) {
 /// changes.
 final videoEngineFactoryProvider = Provider<VideoEngineFactory>((ref) {
   return MediaKitVideoEngine.new;
+});
+
+final videoProgressServiceProvider = Provider<VideoProgressService>((ref) {
+  return VideoProgressService(ref.watch(databaseProvider));
+});
+
+final videoLibraryServiceProvider = Provider<VideoLibraryService>((ref) {
+  return VideoLibraryService(
+    ref.watch(databaseProvider),
+    ref.watch(sourceServiceProvider),
+  );
+});
+
+final videoMetadataServiceProvider = Provider<VideoMetadataService>((ref) {
+  return VideoMetadataService(
+    ref.watch(databaseProvider),
+    ref.watch(secureTokenStoreProvider),
+  );
+});
+
+final videosProvider = StreamProvider<List<VideoItem>>((ref) {
+  return ref
+      .watch(databaseProvider)
+      .watchVideos()
+      .map((rows) => rows.map((row) => row.toDomain()).toList());
+});
+
+final videoMoviesProvider = Provider<List<VideoItem>>((ref) {
+  final videos = ref.watch(videosProvider).value ?? const <VideoItem>[];
+  return videos.where((video) => !video.isEpisode).toList()..sort((a, b) {
+    final byYear = (b.year ?? 0).compareTo(a.year ?? 0);
+    return byYear != 0 ? byYear : a.title.compareTo(b.title);
+  });
+});
+
+final videoShowsProvider = Provider<List<VideoShow>>((ref) {
+  final videos = ref.watch(videosProvider).value ?? const <VideoItem>[];
+  final grouped = <String, List<VideoItem>>{};
+
+  for (final video in videos.where((video) => video.isEpisode)) {
+    final title = video.showTitle?.trim();
+    final key = title == null || title.isEmpty ? '未命名剧集' : title;
+    grouped.putIfAbsent(key, () => <VideoItem>[]).add(video);
+  }
+
+  final shows = grouped.entries.map((entry) {
+    final episodes = entry.value
+      ..sort((a, b) {
+        final bySeason = (a.season ?? 0).compareTo(b.season ?? 0);
+        if (bySeason != 0) return bySeason;
+        final byEpisode = (a.episode ?? 0).compareTo(b.episode ?? 0);
+        return byEpisode != 0 ? byEpisode : a.title.compareTo(b.title);
+      });
+    String? posterPath;
+    for (final episode in episodes) {
+      if (episode.posterPath != null) {
+        posterPath = episode.posterPath;
+        break;
+      }
+    }
+    final localized = episodes.first.showDisplayTitle?.trim();
+    return VideoShow(
+      id: 'show:${entry.key.toLowerCase()}',
+      title: localized == null || localized.isEmpty ? entry.key : localized,
+      episodes: episodes,
+      year: episodes.first.year,
+      posterPath: posterPath,
+    );
+  }).toList()..sort((a, b) => a.title.compareTo(b.title));
+
+  return shows;
+});
+
+final videoProgressProvider = StreamProvider<List<VideoProgressEntry>>((ref) {
+  return ref.watch(videoProgressServiceProvider).watchAll();
+});
+
+final continueWatchingProvider = StreamProvider<List<VideoProgressEntry>>((
+  ref,
+) {
+  return ref.watch(videoProgressServiceProvider).watchContinueWatching();
 });
 
 final tracksProvider = StreamProvider<List<Track>>((ref) {

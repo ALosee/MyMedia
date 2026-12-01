@@ -16,6 +16,8 @@ class SecureTokenStore {
 
   final FlutterSecureStorage _storage;
 
+  static const _tmdbTokenKey = 'mymedia.tmdb.token';
+
   String _key(String sourceId) => 'mymedia.source.$sourceId.token';
 
   Future<void> saveToken(String sourceId, String token) {
@@ -28,5 +30,17 @@ class SecureTokenStore {
 
   Future<void> deleteToken(String sourceId) {
     return _storage.delete(key: _key(sourceId));
+  }
+
+  Future<void> saveTmdbToken(String token) {
+    return _storage.write(key: _tmdbTokenKey, value: token);
+  }
+
+  Future<String?> readTmdbToken() {
+    return _storage.read(key: _tmdbTokenKey);
+  }
+
+  Future<void> deleteTmdbToken() {
+    return _storage.delete(key: _tmdbTokenKey);
   }
 }

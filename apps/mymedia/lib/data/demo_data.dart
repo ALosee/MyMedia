@@ -8,7 +8,7 @@ class DemoData {
   static const source = SourceConfig(
     id: sourceId,
     kind: SourceKind.demo,
-    label: '演示曲库',
+    label: '演示媒体',
     rootPath: '/',
   );
 

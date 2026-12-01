@@ -29,10 +29,14 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
     required String password,
     String? otp,
     required String rootPath,
+    required String videoRootPath,
   }) async {
     final normalizedUrl = OpenListApi.normalizeBaseUrl(baseUrl);
     final normalizedUsername = username.trim();
     final normalizedRoot = rootPath.trim().isEmpty ? '/' : rootPath.trim();
+    final normalizedVideoRoot = videoRootPath.trim().isEmpty
+        ? '/'
+        : videoRootPath.trim();
     final api = OpenListApi(baseUrl: normalizedUrl);
 
     try {
@@ -54,6 +58,7 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
             baseUrl: Value(normalizedUrl),
             username: Value(normalizedUsername),
             rootPath: Value(normalizedRoot),
+            videoRootPath: Value(normalizedVideoRoot),
             lastConnectedAt: Value(DateTime.now()),
           ),
         );
@@ -76,6 +81,7 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
     required String password,
     String? otp,
     required String rootPath,
+    required String videoRootPath,
   }) async {
     final database = ref.read(databaseProvider);
     final row = await database.getSource(id);
@@ -86,6 +92,9 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
     final normalizedUrl = OpenListApi.normalizeBaseUrl(baseUrl);
     final normalizedUsername = username.trim();
     final normalizedRoot = rootPath.trim().isEmpty ? '/' : rootPath.trim();
+    final normalizedVideoRoot = videoRootPath.trim().isEmpty
+        ? '/'
+        : videoRootPath.trim();
     final endpointChanged = !OpenListAddress.fromBaseUrl(normalizedUrl)
         .sameEndpoint(OpenListAddress.fromBaseUrl(row.baseUrl));
     final usernameChanged = normalizedUsername != (row.username ?? '');
@@ -112,6 +121,7 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
       baseUrl: normalizedUrl,
       username: normalizedUsername,
       rootPath: normalizedRoot,
+      videoRootPath: normalizedVideoRoot,
       lastConnectedAt: DateTime.now(),
     );
     await ref.read(sourceServiceProvider).evict(id);
@@ -121,6 +131,8 @@ class SourceController extends AsyncNotifier<List<SourceConfig>> {
   Future<void> remove(String id) async {
     await ref.read(databaseProvider).deleteSource(id);
     await ref.read(databaseProvider).deleteTracksForAccount(id);
+    await ref.read(databaseProvider).deleteVideosForAccount(id);
+    await ref.read(databaseProvider).deleteVideoProgressForAccount(id);
     await ref.read(secureTokenStoreProvider).deleteToken(id);
     await ref.read(sourceServiceProvider).evict(id);
     state = AsyncData(await _load());

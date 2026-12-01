@@ -8,9 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
+import '../../data/video_progress_service.dart';
 import '../../playback/video_engine.dart';
 import '../player/player_controller.dart';
-import 'video_p0_models.dart';
+import 'video_play_request.dart';
 
 const _movieAudioSession = AudioSessionConfiguration(
   avAudioSessionCategory: AVAudioSessionCategory.playback,
@@ -22,19 +23,18 @@ const _movieAudioSession = AudioSessionConfiguration(
   androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
 );
 
-/// P0 player: resolve an OpenList video, open it with libmpv, and show the
-/// measurements needed to decide whether media_kit is the right engine.
-class VideoP0PlayerScreen extends ConsumerStatefulWidget {
-  const VideoP0PlayerScreen({super.key, required this.request});
+/// Product video player: resolves a source URL, opens it with libmpv, stores
+/// resume progress and exposes the P0 diagnostics when requested.
+class VideoPlayerScreen extends ConsumerStatefulWidget {
+  const VideoPlayerScreen({super.key, required this.request});
 
-  final VideoP0Request request;
+  final VideoPlayRequest request;
 
   @override
-  ConsumerState<VideoP0PlayerScreen> createState() =>
-      _VideoP0PlayerScreenState();
+  ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
+class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   VideoEngine? _engine;
   Widget? _surface;
   StreamSubscription<VideoEngineState>? _subscription;
@@ -45,22 +45,35 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
   int? _firstFrameMs;
   String? _streamHost;
   bool _hasHeaders = false;
-  bool _showDiagnostics = true;
+  bool _showDiagnostics = false;
   bool _controlsVisible = true;
   bool _softwareDecode = false;
   bool _dragging = false;
   Duration _dragPosition = Duration.zero;
   DateTime? _openStart;
+  late final VideoProgressService _progressService;
+  Timer? _progressTimer;
+  Duration? _lastSavedPosition;
+  bool _completionSaved = false;
+  bool _recovering = false;
+  DateTime? _lastRecoveryAt;
 
   @override
   void initState() {
     super.initState();
+    _showDiagnostics = widget.request.diagnostics;
+    _progressService = ref.read(videoProgressServiceProvider);
+    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_saveProgress());
+    });
     unawaited(_configureAudioSession(video: true));
     unawaited(_open());
   }
 
   @override
   void dispose() {
+    _progressTimer?.cancel();
+    unawaited(_saveProgress());
     _subscription?.cancel();
     _engine?.dispose();
     unawaited(_configureAudioSession(video: false));
@@ -144,7 +157,9 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
                               ),
                             ),
                             Text(
-                              'P0 · media_kit / libmpv',
+                              widget.request.diagnostics
+                                  ? 'P0 · media_kit / libmpv'
+                                  : '视频 · 每 5 秒记录进度',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.55),
                                 fontSize: 10.5,
@@ -153,15 +168,24 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'P0 诊断',
-                        onPressed: () => setState(
-                          () => _showDiagnostics = !_showDiagnostics,
+                      if (widget.request.diagnostics)
+                        IconButton(
+                          tooltip: 'P0 诊断',
+                          onPressed: () => setState(
+                            () => _showDiagnostics = !_showDiagnostics,
+                          ),
+                          icon: Icon(
+                            _showDiagnostics
+                                ? Icons.analytics_rounded
+                                : Icons.analytics_outlined,
+                            color: Colors.white,
+                          ),
                         ),
-                        icon: Icon(
-                          _showDiagnostics
-                              ? Icons.analytics_rounded
-                              : Icons.analytics_outlined,
+                      IconButton(
+                        tooltip: '从头播放',
+                        onPressed: () => _engine?.seek(Duration.zero),
+                        icon: const Icon(
+                          Icons.replay_rounded,
                           color: Colors.white,
                         ),
                       ),
@@ -322,9 +346,10 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
     );
   }
 
-  Future<void> _open() async {
+  Future<void> _open({bool refreshStream = false, Duration? startAt}) async {
     final started = DateTime.now();
     _openStart = started;
+    _completionSaved = false;
     setState(() {
       _stage = '解析播放地址…';
       _openError = null;
@@ -338,7 +363,20 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
       final source = await ref
           .read(sourceServiceProvider)
           .sourceFor(widget.request.accountId);
-      final stream = await source.resolve(widget.request.item);
+
+      var resumeAt = startAt ?? widget.request.startAt;
+      if (resumeAt == null) {
+        final saved = await _progressService.get(widget.request.item.id);
+        if (saved != null &&
+            !saved.completed &&
+            saved.position > const Duration(seconds: 5)) {
+          resumeAt = saved.position;
+        }
+      }
+
+      final stream = refreshStream
+          ? await source.refresh(widget.request.item)
+          : await source.resolve(widget.request.item);
       if (!mounted) return;
 
       _resolveMs = DateTime.now().difference(started).inMilliseconds;
@@ -356,7 +394,7 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
       _engine = engine;
       _surface = engine.buildSurface();
       _subscription = engine.state.listen(_onEngineState);
-      await engine.load(stream);
+      await engine.load(stream, startAt: resumeAt);
       if (!mounted) {
         await engine.dispose();
         return;
@@ -364,6 +402,12 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
       await engine.play();
       if (!mounted) return;
       setState(() => _stage = null);
+
+      if (!widget.request.diagnostics &&
+          resumeAt != null &&
+          resumeAt > const Duration(seconds: 5)) {
+        _showResumeMessage(resumeAt);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -376,6 +420,9 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
   void _onEngineState(VideoEngineState state) {
     if (!mounted) return;
     final firstFrame = _firstFrameMs;
+    final wasPlaying = _state.playing;
+    final wasComplete = _state.isComplete;
+
     setState(() {
       _state = state;
       if (firstFrame == null &&
@@ -388,9 +435,21 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
         _stage = null;
       }
     });
+
+    if (wasPlaying && !state.playing && !state.isComplete) {
+      unawaited(_saveProgress());
+    }
+    if (!wasComplete && state.isComplete && !_completionSaved) {
+      _completionSaved = true;
+      unawaited(_saveProgress(completed: true));
+    }
+    if (state.error != null) {
+      _maybeRecover(state);
+    }
   }
 
   Future<void> _retry() async {
+    final position = _state.position;
     await _subscription?.cancel();
     _subscription = null;
     final oldEngine = _engine;
@@ -399,12 +458,89 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
     _state = const VideoEngineState();
     unawaited(oldEngine?.dispose());
     if (!mounted) return;
-    await _open();
+    await _open(
+      refreshStream: true,
+      startAt: position > const Duration(seconds: 5) ? position : null,
+    );
   }
 
   Future<void> _retryWithSoftwareDecode() {
     _softwareDecode = true;
     return _retry();
+  }
+
+  void _maybeRecover(VideoEngineState state) {
+    if (_recovering) return;
+    final now = DateTime.now();
+    final last = _lastRecoveryAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastRecoveryAt = now;
+    _recovering = true;
+    unawaited(_recover(state.position));
+  }
+
+  Future<void> _recover(Duration position) async {
+    try {
+      await _subscription?.cancel();
+      _subscription = null;
+      final oldEngine = _engine;
+      _engine = null;
+      _surface = null;
+      _state = const VideoEngineState();
+      unawaited(oldEngine?.dispose());
+      if (!mounted) return;
+      await _open(
+        refreshStream: true,
+        startAt: position > const Duration(seconds: 5) ? position : null,
+      );
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  Future<void> _saveProgress({bool completed = false}) async {
+    final position = _state.position;
+    if (position <= Duration.zero) return;
+
+    final last = _lastSavedPosition;
+    if (!completed &&
+        last != null &&
+        (position - last).inMilliseconds.abs() < 1000) {
+      return;
+    }
+    _lastSavedPosition = position;
+
+    try {
+      await _progressService.save(
+        item: widget.request.item,
+        position: position,
+        duration: _state.duration,
+        completed: completed,
+      );
+    } catch (_) {
+      // Progress is best-effort; playback must never depend on it.
+    }
+  }
+
+  void _showResumeMessage(Duration position) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('已从 ${formatDuration(position)} 继续播放'),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: '从头播放',
+            onPressed: () {
+              _engine?.seek(Duration.zero);
+              unawaited(_saveProgress());
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _configureAudioSession({required bool video}) async {
@@ -430,7 +566,7 @@ class _VideoP0PlayerScreenState extends ConsumerState<VideoP0PlayerScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/sources');
+      context.go('/videos');
     }
   }
 }
@@ -806,7 +942,7 @@ class _DiagnosticsPanel extends StatelessWidget {
     required this.onClose,
   });
 
-  final VideoP0Request request;
+  final VideoPlayRequest request;
   final VideoEngineState state;
   final String? stage;
   final String? streamHost;

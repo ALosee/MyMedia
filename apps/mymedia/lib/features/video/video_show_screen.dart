@@ -1,0 +1,264 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import '../../core/formatters.dart';
+import '../../domain/video.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import 'video_play_request.dart';
+import 'video_poster.dart';
+
+/// Show detail: seasons and episodes derived from indexed files. There are
+/// no folders here; the route only receives the grouped show model.
+class VideoShowScreen extends ConsumerWidget {
+  const VideoShowScreen({super.key, required this.show});
+
+  final VideoShow show;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress =
+        ref.watch(videoProgressProvider).value ?? const <VideoProgressEntry>[];
+    final progressById = <String, VideoProgressEntry>{
+      for (final entry in progress) entry.id: entry,
+    };
+
+    final bySeason = <int?, List<VideoItem>>{};
+    for (final episode in show.episodes) {
+      bySeason.putIfAbsent(episode.season, () => <VideoItem>[]).add(episode);
+    }
+    final seasons = bySeason.keys.toList()
+      ..sort((a, b) => (a ?? 0).compareTo(b ?? 0));
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            PageTopBar(
+              title: show.title,
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/videos');
+                }
+              },
+            ),
+            Expanded(
+              child: PageContainer(
+                maxWidth: 980,
+                child: ListView(
+                  padding: const EdgeInsets.only(top: 8, bottom: 32),
+                  children: [
+                    _ShowHeader(show: show),
+                    const SizedBox(height: 22),
+                    if (show.episodes.isEmpty)
+                      const EmptyState(
+                        icon: Icons.live_tv_outlined,
+                        title: '还没有剧集',
+                        message: '扫描视频目录后，带 S01E02 等标记的文件会显示在这里。',
+                      )
+                    else
+                      for (final season in seasons) ...[
+                        SectionHeader(
+                          title: season == null ? '剧集' : '第 $season 季',
+                        ),
+                        SurfaceCard(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            children: [
+                              for (
+                                var index = 0;
+                                index < bySeason[season]!.length;
+                                index++
+                              ) ...[
+                                if (index > 0)
+                                  const Divider(
+                                    height: 1,
+                                    indent: 76,
+                                    endIndent: 12,
+                                  ),
+                                _EpisodeTile(
+                                  episode: bySeason[season]![index],
+                                  progress:
+                                      progressById[bySeason[season]![index].id],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                      ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShowHeader extends StatelessWidget {
+  const _ShowHeader({required this.show});
+
+  final VideoShow show;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final meta = [
+      if (show.year != null) '${show.year}',
+      '${show.seasonCount} 季',
+      '${show.episodes.length} 集',
+    ].join(' · ');
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          VideoPoster(
+            path: show.posterPath,
+            icon: Icons.live_tv_outlined,
+            width: 76,
+            height: 104,
+            radius: 12,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  show.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  meta,
+                  style: TextStyle(fontSize: 11.5, color: colors.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EpisodeTile extends StatelessWidget {
+  const _EpisodeTile({required this.episode, required this.progress});
+
+  final VideoItem episode;
+  final VideoProgressEntry? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final fraction = progress?.fraction ?? 0;
+    final label = episode.episodeLabel.isEmpty ? 'EP' : episode.episodeLabel;
+    final meta = [
+      if (episode.format != null) episode.format!,
+      if (episode.size != null) formatBytes(episode.size),
+      if (progress != null && fraction > 0) '已看 ${(fraction * 100).round()}%',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push(
+            '/video-player',
+            extra: VideoPlayRequest(
+              accountId: episode.accountId,
+              item: episode.toMediaItem(),
+              startAt: progress != null && !progress!.completed
+                  ? progress!.position
+                  : null,
+            ),
+          ),
+          borderRadius: BorderRadius.circular(10),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: colors.surfaceAlt.withValues(alpha: 0.65),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        episode.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        meta.isEmpty ? '剧集' : meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: colors.muted),
+                      ),
+                      if (fraction > 0) ...[
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: fraction,
+                            minHeight: 2,
+                            backgroundColor: colors.surfaceAlt,
+                            color: colors.accent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.play_circle_outline_rounded,
+                  size: 20,
+                  color: colors.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

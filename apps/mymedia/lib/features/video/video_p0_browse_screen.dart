@@ -9,7 +9,7 @@ import '../../domain/media.dart';
 import '../../domain/source_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import 'video_p0_models.dart';
+import 'video_play_request.dart';
 
 /// P0 diagnostic browser: lists real OpenList directories and opens one video
 /// with the media_kit engine. It deliberately stays outside the app shell so
@@ -154,10 +154,11 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
                 _load(entry.path);
               } else {
                 context.push(
-                  '/video-p0/player',
-                  extra: VideoP0Request(
+                  '/video-player',
+                  extra: VideoPlayRequest(
                     accountId: widget.sourceId,
                     item: entry,
+                    diagnostics: true,
                   ),
                 );
               }

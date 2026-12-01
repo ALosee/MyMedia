@@ -69,6 +69,18 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('/'),
   );
+  static const VerificationMeta _videoRootPathMeta = const VerificationMeta(
+    'videoRootPath',
+  );
+  @override
+  late final GeneratedColumn<String> videoRootPath = GeneratedColumn<String>(
+    'video_root_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('/'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -101,6 +113,7 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
     baseUrl,
     username,
     rootPath,
+    videoRootPath,
     createdAt,
     lastConnectedAt,
   ];
@@ -155,6 +168,15 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
         rootPath.isAcceptableOrUnknown(data['root_path']!, _rootPathMeta),
       );
     }
+    if (data.containsKey('video_root_path')) {
+      context.handle(
+        _videoRootPathMeta,
+        videoRootPath.isAcceptableOrUnknown(
+          data['video_root_path']!,
+          _videoRootPathMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -203,6 +225,10 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
         DriftSqlType.string,
         data['${effectivePrefix}root_path'],
       )!,
+      videoRootPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}video_root_path'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -227,6 +253,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
   final String? baseUrl;
   final String? username;
   final String rootPath;
+  final String videoRootPath;
   final DateTime createdAt;
   final DateTime? lastConnectedAt;
   const SourceRow({
@@ -236,6 +263,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     this.baseUrl,
     this.username,
     required this.rootPath,
+    required this.videoRootPath,
     required this.createdAt,
     this.lastConnectedAt,
   });
@@ -252,6 +280,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       map['username'] = Variable<String>(username);
     }
     map['root_path'] = Variable<String>(rootPath);
+    map['video_root_path'] = Variable<String>(videoRootPath);
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || lastConnectedAt != null) {
       map['last_connected_at'] = Variable<DateTime>(lastConnectedAt);
@@ -271,6 +300,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           ? const Value.absent()
           : Value(username),
       rootPath: Value(rootPath),
+      videoRootPath: Value(videoRootPath),
       createdAt: Value(createdAt),
       lastConnectedAt: lastConnectedAt == null && nullToAbsent
           ? const Value.absent()
@@ -290,6 +320,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       baseUrl: serializer.fromJson<String?>(json['baseUrl']),
       username: serializer.fromJson<String?>(json['username']),
       rootPath: serializer.fromJson<String>(json['rootPath']),
+      videoRootPath: serializer.fromJson<String>(json['videoRootPath']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastConnectedAt: serializer.fromJson<DateTime?>(json['lastConnectedAt']),
     );
@@ -304,6 +335,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       'baseUrl': serializer.toJson<String?>(baseUrl),
       'username': serializer.toJson<String?>(username),
       'rootPath': serializer.toJson<String>(rootPath),
+      'videoRootPath': serializer.toJson<String>(videoRootPath),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastConnectedAt': serializer.toJson<DateTime?>(lastConnectedAt),
     };
@@ -316,6 +348,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     Value<String?> baseUrl = const Value.absent(),
     Value<String?> username = const Value.absent(),
     String? rootPath,
+    String? videoRootPath,
     DateTime? createdAt,
     Value<DateTime?> lastConnectedAt = const Value.absent(),
   }) => SourceRow(
@@ -325,6 +358,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     baseUrl: baseUrl.present ? baseUrl.value : this.baseUrl,
     username: username.present ? username.value : this.username,
     rootPath: rootPath ?? this.rootPath,
+    videoRootPath: videoRootPath ?? this.videoRootPath,
     createdAt: createdAt ?? this.createdAt,
     lastConnectedAt: lastConnectedAt.present
         ? lastConnectedAt.value
@@ -338,6 +372,9 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       baseUrl: data.baseUrl.present ? data.baseUrl.value : this.baseUrl,
       username: data.username.present ? data.username.value : this.username,
       rootPath: data.rootPath.present ? data.rootPath.value : this.rootPath,
+      videoRootPath: data.videoRootPath.present
+          ? data.videoRootPath.value
+          : this.videoRootPath,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastConnectedAt: data.lastConnectedAt.present
           ? data.lastConnectedAt.value
@@ -354,6 +391,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           ..write('baseUrl: $baseUrl, ')
           ..write('username: $username, ')
           ..write('rootPath: $rootPath, ')
+          ..write('videoRootPath: $videoRootPath, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastConnectedAt: $lastConnectedAt')
           ..write(')'))
@@ -368,6 +406,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     baseUrl,
     username,
     rootPath,
+    videoRootPath,
     createdAt,
     lastConnectedAt,
   );
@@ -381,6 +420,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           other.baseUrl == this.baseUrl &&
           other.username == this.username &&
           other.rootPath == this.rootPath &&
+          other.videoRootPath == this.videoRootPath &&
           other.createdAt == this.createdAt &&
           other.lastConnectedAt == this.lastConnectedAt);
 }
@@ -392,6 +432,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
   final Value<String?> baseUrl;
   final Value<String?> username;
   final Value<String> rootPath;
+  final Value<String> videoRootPath;
   final Value<DateTime> createdAt;
   final Value<DateTime?> lastConnectedAt;
   final Value<int> rowid;
@@ -402,6 +443,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     this.baseUrl = const Value.absent(),
     this.username = const Value.absent(),
     this.rootPath = const Value.absent(),
+    this.videoRootPath = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -413,6 +455,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     this.baseUrl = const Value.absent(),
     this.username = const Value.absent(),
     this.rootPath = const Value.absent(),
+    this.videoRootPath = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -426,6 +469,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     Expression<String>? baseUrl,
     Expression<String>? username,
     Expression<String>? rootPath,
+    Expression<String>? videoRootPath,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastConnectedAt,
     Expression<int>? rowid,
@@ -437,6 +481,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
       if (baseUrl != null) 'base_url': baseUrl,
       if (username != null) 'username': username,
       if (rootPath != null) 'root_path': rootPath,
+      if (videoRootPath != null) 'video_root_path': videoRootPath,
       if (createdAt != null) 'created_at': createdAt,
       if (lastConnectedAt != null) 'last_connected_at': lastConnectedAt,
       if (rowid != null) 'rowid': rowid,
@@ -450,6 +495,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     Value<String?>? baseUrl,
     Value<String?>? username,
     Value<String>? rootPath,
+    Value<String>? videoRootPath,
     Value<DateTime>? createdAt,
     Value<DateTime?>? lastConnectedAt,
     Value<int>? rowid,
@@ -461,6 +507,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
       baseUrl: baseUrl ?? this.baseUrl,
       username: username ?? this.username,
       rootPath: rootPath ?? this.rootPath,
+      videoRootPath: videoRootPath ?? this.videoRootPath,
       createdAt: createdAt ?? this.createdAt,
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
       rowid: rowid ?? this.rowid,
@@ -488,6 +535,9 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     if (rootPath.present) {
       map['root_path'] = Variable<String>(rootPath.value);
     }
+    if (videoRootPath.present) {
+      map['video_root_path'] = Variable<String>(videoRootPath.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -509,6 +559,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
           ..write('baseUrl: $baseUrl, ')
           ..write('username: $username, ')
           ..write('rootPath: $rootPath, ')
+          ..write('videoRootPath: $videoRootPath, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
           ..write('rowid: $rowid')
@@ -2559,6 +2610,1564 @@ class PlaylistItemsCompanion extends UpdateCompanion<PlaylistItemRow> {
   }
 }
 
+class $VideoProgressTable extends VideoProgress
+    with TableInfo<$VideoProgressTable, VideoProgressRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VideoProgressTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+    'path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMsMeta = const VerificationMeta(
+    'positionMs',
+  );
+  @override
+  late final GeneratedColumn<int> positionMs = GeneratedColumn<int>(
+    'position_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _completedMeta = const VerificationMeta(
+    'completed',
+  );
+  @override
+  late final GeneratedColumn<bool> completed = GeneratedColumn<bool>(
+    'completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    path,
+    title,
+    positionMs,
+    durationMs,
+    completed,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'video_progress';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VideoProgressRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('path')) {
+      context.handle(
+        _pathMeta,
+        path.isAcceptableOrUnknown(data['path']!, _pathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('position_ms')) {
+      context.handle(
+        _positionMsMeta,
+        positionMs.isAcceptableOrUnknown(data['position_ms']!, _positionMsMeta),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('completed')) {
+      context.handle(
+        _completedMeta,
+        completed.isAcceptableOrUnknown(data['completed']!, _completedMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VideoProgressRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VideoProgressRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      path: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}path'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      positionMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position_ms'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      completed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}completed'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $VideoProgressTable createAlias(String alias) {
+    return $VideoProgressTable(attachedDatabase, alias);
+  }
+}
+
+class VideoProgressRow extends DataClass
+    implements Insertable<VideoProgressRow> {
+  final String id;
+  final String accountId;
+  final String path;
+  final String title;
+  final int positionMs;
+  final int? durationMs;
+  final bool completed;
+  final DateTime updatedAt;
+  const VideoProgressRow({
+    required this.id,
+    required this.accountId,
+    required this.path,
+    required this.title,
+    required this.positionMs,
+    this.durationMs,
+    required this.completed,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    map['path'] = Variable<String>(path);
+    map['title'] = Variable<String>(title);
+    map['position_ms'] = Variable<int>(positionMs);
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    map['completed'] = Variable<bool>(completed);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  VideoProgressCompanion toCompanion(bool nullToAbsent) {
+    return VideoProgressCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      path: Value(path),
+      title: Value(title),
+      positionMs: Value(positionMs),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      completed: Value(completed),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory VideoProgressRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VideoProgressRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      path: serializer.fromJson<String>(json['path']),
+      title: serializer.fromJson<String>(json['title']),
+      positionMs: serializer.fromJson<int>(json['positionMs']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      completed: serializer.fromJson<bool>(json['completed']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'path': serializer.toJson<String>(path),
+      'title': serializer.toJson<String>(title),
+      'positionMs': serializer.toJson<int>(positionMs),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'completed': serializer.toJson<bool>(completed),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  VideoProgressRow copyWith({
+    String? id,
+    String? accountId,
+    String? path,
+    String? title,
+    int? positionMs,
+    Value<int?> durationMs = const Value.absent(),
+    bool? completed,
+    DateTime? updatedAt,
+  }) => VideoProgressRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    path: path ?? this.path,
+    title: title ?? this.title,
+    positionMs: positionMs ?? this.positionMs,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    completed: completed ?? this.completed,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  VideoProgressRow copyWithCompanion(VideoProgressCompanion data) {
+    return VideoProgressRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      path: data.path.present ? data.path.value : this.path,
+      title: data.title.present ? data.title.value : this.title,
+      positionMs: data.positionMs.present
+          ? data.positionMs.value
+          : this.positionMs,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      completed: data.completed.present ? data.completed.value : this.completed,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VideoProgressRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('path: $path, ')
+          ..write('title: $title, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('completed: $completed, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    path,
+    title,
+    positionMs,
+    durationMs,
+    completed,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VideoProgressRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.path == this.path &&
+          other.title == this.title &&
+          other.positionMs == this.positionMs &&
+          other.durationMs == this.durationMs &&
+          other.completed == this.completed &&
+          other.updatedAt == this.updatedAt);
+}
+
+class VideoProgressCompanion extends UpdateCompanion<VideoProgressRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<String> path;
+  final Value<String> title;
+  final Value<int> positionMs;
+  final Value<int?> durationMs;
+  final Value<bool> completed;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const VideoProgressCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.path = const Value.absent(),
+    this.title = const Value.absent(),
+    this.positionMs = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.completed = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VideoProgressCompanion.insert({
+    required String id,
+    required String accountId,
+    required String path,
+    required String title,
+    this.positionMs = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.completed = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       accountId = Value(accountId),
+       path = Value(path),
+       title = Value(title);
+  static Insertable<VideoProgressRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? path,
+    Expression<String>? title,
+    Expression<int>? positionMs,
+    Expression<int>? durationMs,
+    Expression<bool>? completed,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (path != null) 'path': path,
+      if (title != null) 'title': title,
+      if (positionMs != null) 'position_ms': positionMs,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (completed != null) 'completed': completed,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VideoProgressCompanion copyWith({
+    Value<String>? id,
+    Value<String>? accountId,
+    Value<String>? path,
+    Value<String>? title,
+    Value<int>? positionMs,
+    Value<int?>? durationMs,
+    Value<bool>? completed,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return VideoProgressCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      path: path ?? this.path,
+      title: title ?? this.title,
+      positionMs: positionMs ?? this.positionMs,
+      durationMs: durationMs ?? this.durationMs,
+      completed: completed ?? this.completed,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (positionMs.present) {
+      map['position_ms'] = Variable<int>(positionMs.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (completed.present) {
+      map['completed'] = Variable<bool>(completed.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VideoProgressCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('path: $path, ')
+          ..write('title: $title, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('completed: $completed, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VideosTable extends Videos with TableInfo<$VideosTable, VideoRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VideosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+    'path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('movie'),
+  );
+  static const VerificationMeta _showTitleMeta = const VerificationMeta(
+    'showTitle',
+  );
+  @override
+  late final GeneratedColumn<String> showTitle = GeneratedColumn<String>(
+    'show_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _showDisplayTitleMeta = const VerificationMeta(
+    'showDisplayTitle',
+  );
+  @override
+  late final GeneratedColumn<String> showDisplayTitle = GeneratedColumn<String>(
+    'show_display_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _seasonMeta = const VerificationMeta('season');
+  @override
+  late final GeneratedColumn<int> season = GeneratedColumn<int>(
+    'season',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _episodeMeta = const VerificationMeta(
+    'episode',
+  );
+  @override
+  late final GeneratedColumn<int> episode = GeneratedColumn<int>(
+    'episode',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _yearMeta = const VerificationMeta('year');
+  @override
+  late final GeneratedColumn<int> year = GeneratedColumn<int>(
+    'year',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+    'size',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mtimeMeta = const VerificationMeta('mtime');
+  @override
+  late final GeneratedColumn<DateTime> mtime = GeneratedColumn<DateTime>(
+    'mtime',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _formatMeta = const VerificationMeta('format');
+  @override
+  late final GeneratedColumn<String> format = GeneratedColumn<String>(
+    'format',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _posterPathMeta = const VerificationMeta(
+    'posterPath',
+  );
+  @override
+  late final GeneratedColumn<String> posterPath = GeneratedColumn<String>(
+    'poster_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _overviewMeta = const VerificationMeta(
+    'overview',
+  );
+  @override
+  late final GeneratedColumn<String> overview = GeneratedColumn<String>(
+    'overview',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tmdbIdMeta = const VerificationMeta('tmdbId');
+  @override
+  late final GeneratedColumn<int> tmdbId = GeneratedColumn<int>(
+    'tmdb_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _metadataStateMeta = const VerificationMeta(
+    'metadataState',
+  );
+  @override
+  late final GeneratedColumn<String> metadataState = GeneratedColumn<String>(
+    'metadata_state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('local'),
+  );
+  static const VerificationMeta _lastSeenAtMeta = const VerificationMeta(
+    'lastSeenAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastSeenAt = GeneratedColumn<DateTime>(
+    'last_seen_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    path,
+    title,
+    kind,
+    showTitle,
+    showDisplayTitle,
+    season,
+    episode,
+    year,
+    size,
+    mtime,
+    format,
+    durationMs,
+    posterPath,
+    overview,
+    tmdbId,
+    metadataState,
+    lastSeenAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'videos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VideoRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('path')) {
+      context.handle(
+        _pathMeta,
+        path.isAcceptableOrUnknown(data['path']!, _pathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('show_title')) {
+      context.handle(
+        _showTitleMeta,
+        showTitle.isAcceptableOrUnknown(data['show_title']!, _showTitleMeta),
+      );
+    }
+    if (data.containsKey('show_display_title')) {
+      context.handle(
+        _showDisplayTitleMeta,
+        showDisplayTitle.isAcceptableOrUnknown(
+          data['show_display_title']!,
+          _showDisplayTitleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('season')) {
+      context.handle(
+        _seasonMeta,
+        season.isAcceptableOrUnknown(data['season']!, _seasonMeta),
+      );
+    }
+    if (data.containsKey('episode')) {
+      context.handle(
+        _episodeMeta,
+        episode.isAcceptableOrUnknown(data['episode']!, _episodeMeta),
+      );
+    }
+    if (data.containsKey('year')) {
+      context.handle(
+        _yearMeta,
+        year.isAcceptableOrUnknown(data['year']!, _yearMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
+    }
+    if (data.containsKey('mtime')) {
+      context.handle(
+        _mtimeMeta,
+        mtime.isAcceptableOrUnknown(data['mtime']!, _mtimeMeta),
+      );
+    }
+    if (data.containsKey('format')) {
+      context.handle(
+        _formatMeta,
+        format.isAcceptableOrUnknown(data['format']!, _formatMeta),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('poster_path')) {
+      context.handle(
+        _posterPathMeta,
+        posterPath.isAcceptableOrUnknown(data['poster_path']!, _posterPathMeta),
+      );
+    }
+    if (data.containsKey('overview')) {
+      context.handle(
+        _overviewMeta,
+        overview.isAcceptableOrUnknown(data['overview']!, _overviewMeta),
+      );
+    }
+    if (data.containsKey('tmdb_id')) {
+      context.handle(
+        _tmdbIdMeta,
+        tmdbId.isAcceptableOrUnknown(data['tmdb_id']!, _tmdbIdMeta),
+      );
+    }
+    if (data.containsKey('metadata_state')) {
+      context.handle(
+        _metadataStateMeta,
+        metadataState.isAcceptableOrUnknown(
+          data['metadata_state']!,
+          _metadataStateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_seen_at')) {
+      context.handle(
+        _lastSeenAtMeta,
+        lastSeenAt.isAcceptableOrUnknown(
+          data['last_seen_at']!,
+          _lastSeenAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VideoRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VideoRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      path: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}path'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      showTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}show_title'],
+      ),
+      showDisplayTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}show_display_title'],
+      ),
+      season: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}season'],
+      ),
+      episode: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}episode'],
+      ),
+      year: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}year'],
+      ),
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size'],
+      ),
+      mtime: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}mtime'],
+      ),
+      format: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}format'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      posterPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}poster_path'],
+      ),
+      overview: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}overview'],
+      ),
+      tmdbId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tmdb_id'],
+      ),
+      metadataState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata_state'],
+      )!,
+      lastSeenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_seen_at'],
+      ),
+    );
+  }
+
+  @override
+  $VideosTable createAlias(String alias) {
+    return $VideosTable(attachedDatabase, alias);
+  }
+}
+
+class VideoRow extends DataClass implements Insertable<VideoRow> {
+  final String id;
+  final String accountId;
+  final String path;
+  final String title;
+  final String kind;
+  final String? showTitle;
+  final String? showDisplayTitle;
+  final int? season;
+  final int? episode;
+  final int? year;
+  final int? size;
+  final DateTime? mtime;
+  final String? format;
+  final int? durationMs;
+  final String? posterPath;
+  final String? overview;
+  final int? tmdbId;
+  final String metadataState;
+  final DateTime? lastSeenAt;
+  const VideoRow({
+    required this.id,
+    required this.accountId,
+    required this.path,
+    required this.title,
+    required this.kind,
+    this.showTitle,
+    this.showDisplayTitle,
+    this.season,
+    this.episode,
+    this.year,
+    this.size,
+    this.mtime,
+    this.format,
+    this.durationMs,
+    this.posterPath,
+    this.overview,
+    this.tmdbId,
+    required this.metadataState,
+    this.lastSeenAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    map['path'] = Variable<String>(path);
+    map['title'] = Variable<String>(title);
+    map['kind'] = Variable<String>(kind);
+    if (!nullToAbsent || showTitle != null) {
+      map['show_title'] = Variable<String>(showTitle);
+    }
+    if (!nullToAbsent || showDisplayTitle != null) {
+      map['show_display_title'] = Variable<String>(showDisplayTitle);
+    }
+    if (!nullToAbsent || season != null) {
+      map['season'] = Variable<int>(season);
+    }
+    if (!nullToAbsent || episode != null) {
+      map['episode'] = Variable<int>(episode);
+    }
+    if (!nullToAbsent || year != null) {
+      map['year'] = Variable<int>(year);
+    }
+    if (!nullToAbsent || size != null) {
+      map['size'] = Variable<int>(size);
+    }
+    if (!nullToAbsent || mtime != null) {
+      map['mtime'] = Variable<DateTime>(mtime);
+    }
+    if (!nullToAbsent || format != null) {
+      map['format'] = Variable<String>(format);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || posterPath != null) {
+      map['poster_path'] = Variable<String>(posterPath);
+    }
+    if (!nullToAbsent || overview != null) {
+      map['overview'] = Variable<String>(overview);
+    }
+    if (!nullToAbsent || tmdbId != null) {
+      map['tmdb_id'] = Variable<int>(tmdbId);
+    }
+    map['metadata_state'] = Variable<String>(metadataState);
+    if (!nullToAbsent || lastSeenAt != null) {
+      map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
+    }
+    return map;
+  }
+
+  VideosCompanion toCompanion(bool nullToAbsent) {
+    return VideosCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      path: Value(path),
+      title: Value(title),
+      kind: Value(kind),
+      showTitle: showTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showTitle),
+      showDisplayTitle: showDisplayTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showDisplayTitle),
+      season: season == null && nullToAbsent
+          ? const Value.absent()
+          : Value(season),
+      episode: episode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(episode),
+      year: year == null && nullToAbsent ? const Value.absent() : Value(year),
+      size: size == null && nullToAbsent ? const Value.absent() : Value(size),
+      mtime: mtime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mtime),
+      format: format == null && nullToAbsent
+          ? const Value.absent()
+          : Value(format),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      posterPath: posterPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(posterPath),
+      overview: overview == null && nullToAbsent
+          ? const Value.absent()
+          : Value(overview),
+      tmdbId: tmdbId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tmdbId),
+      metadataState: Value(metadataState),
+      lastSeenAt: lastSeenAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSeenAt),
+    );
+  }
+
+  factory VideoRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VideoRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      path: serializer.fromJson<String>(json['path']),
+      title: serializer.fromJson<String>(json['title']),
+      kind: serializer.fromJson<String>(json['kind']),
+      showTitle: serializer.fromJson<String?>(json['showTitle']),
+      showDisplayTitle: serializer.fromJson<String?>(json['showDisplayTitle']),
+      season: serializer.fromJson<int?>(json['season']),
+      episode: serializer.fromJson<int?>(json['episode']),
+      year: serializer.fromJson<int?>(json['year']),
+      size: serializer.fromJson<int?>(json['size']),
+      mtime: serializer.fromJson<DateTime?>(json['mtime']),
+      format: serializer.fromJson<String?>(json['format']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      posterPath: serializer.fromJson<String?>(json['posterPath']),
+      overview: serializer.fromJson<String?>(json['overview']),
+      tmdbId: serializer.fromJson<int?>(json['tmdbId']),
+      metadataState: serializer.fromJson<String>(json['metadataState']),
+      lastSeenAt: serializer.fromJson<DateTime?>(json['lastSeenAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'path': serializer.toJson<String>(path),
+      'title': serializer.toJson<String>(title),
+      'kind': serializer.toJson<String>(kind),
+      'showTitle': serializer.toJson<String?>(showTitle),
+      'showDisplayTitle': serializer.toJson<String?>(showDisplayTitle),
+      'season': serializer.toJson<int?>(season),
+      'episode': serializer.toJson<int?>(episode),
+      'year': serializer.toJson<int?>(year),
+      'size': serializer.toJson<int?>(size),
+      'mtime': serializer.toJson<DateTime?>(mtime),
+      'format': serializer.toJson<String?>(format),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'posterPath': serializer.toJson<String?>(posterPath),
+      'overview': serializer.toJson<String?>(overview),
+      'tmdbId': serializer.toJson<int?>(tmdbId),
+      'metadataState': serializer.toJson<String>(metadataState),
+      'lastSeenAt': serializer.toJson<DateTime?>(lastSeenAt),
+    };
+  }
+
+  VideoRow copyWith({
+    String? id,
+    String? accountId,
+    String? path,
+    String? title,
+    String? kind,
+    Value<String?> showTitle = const Value.absent(),
+    Value<String?> showDisplayTitle = const Value.absent(),
+    Value<int?> season = const Value.absent(),
+    Value<int?> episode = const Value.absent(),
+    Value<int?> year = const Value.absent(),
+    Value<int?> size = const Value.absent(),
+    Value<DateTime?> mtime = const Value.absent(),
+    Value<String?> format = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    Value<String?> posterPath = const Value.absent(),
+    Value<String?> overview = const Value.absent(),
+    Value<int?> tmdbId = const Value.absent(),
+    String? metadataState,
+    Value<DateTime?> lastSeenAt = const Value.absent(),
+  }) => VideoRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    path: path ?? this.path,
+    title: title ?? this.title,
+    kind: kind ?? this.kind,
+    showTitle: showTitle.present ? showTitle.value : this.showTitle,
+    showDisplayTitle: showDisplayTitle.present
+        ? showDisplayTitle.value
+        : this.showDisplayTitle,
+    season: season.present ? season.value : this.season,
+    episode: episode.present ? episode.value : this.episode,
+    year: year.present ? year.value : this.year,
+    size: size.present ? size.value : this.size,
+    mtime: mtime.present ? mtime.value : this.mtime,
+    format: format.present ? format.value : this.format,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    posterPath: posterPath.present ? posterPath.value : this.posterPath,
+    overview: overview.present ? overview.value : this.overview,
+    tmdbId: tmdbId.present ? tmdbId.value : this.tmdbId,
+    metadataState: metadataState ?? this.metadataState,
+    lastSeenAt: lastSeenAt.present ? lastSeenAt.value : this.lastSeenAt,
+  );
+  VideoRow copyWithCompanion(VideosCompanion data) {
+    return VideoRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      path: data.path.present ? data.path.value : this.path,
+      title: data.title.present ? data.title.value : this.title,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      showTitle: data.showTitle.present ? data.showTitle.value : this.showTitle,
+      showDisplayTitle: data.showDisplayTitle.present
+          ? data.showDisplayTitle.value
+          : this.showDisplayTitle,
+      season: data.season.present ? data.season.value : this.season,
+      episode: data.episode.present ? data.episode.value : this.episode,
+      year: data.year.present ? data.year.value : this.year,
+      size: data.size.present ? data.size.value : this.size,
+      mtime: data.mtime.present ? data.mtime.value : this.mtime,
+      format: data.format.present ? data.format.value : this.format,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      posterPath: data.posterPath.present
+          ? data.posterPath.value
+          : this.posterPath,
+      overview: data.overview.present ? data.overview.value : this.overview,
+      tmdbId: data.tmdbId.present ? data.tmdbId.value : this.tmdbId,
+      metadataState: data.metadataState.present
+          ? data.metadataState.value
+          : this.metadataState,
+      lastSeenAt: data.lastSeenAt.present
+          ? data.lastSeenAt.value
+          : this.lastSeenAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VideoRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('path: $path, ')
+          ..write('title: $title, ')
+          ..write('kind: $kind, ')
+          ..write('showTitle: $showTitle, ')
+          ..write('showDisplayTitle: $showDisplayTitle, ')
+          ..write('season: $season, ')
+          ..write('episode: $episode, ')
+          ..write('year: $year, ')
+          ..write('size: $size, ')
+          ..write('mtime: $mtime, ')
+          ..write('format: $format, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('posterPath: $posterPath, ')
+          ..write('overview: $overview, ')
+          ..write('tmdbId: $tmdbId, ')
+          ..write('metadataState: $metadataState, ')
+          ..write('lastSeenAt: $lastSeenAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    path,
+    title,
+    kind,
+    showTitle,
+    showDisplayTitle,
+    season,
+    episode,
+    year,
+    size,
+    mtime,
+    format,
+    durationMs,
+    posterPath,
+    overview,
+    tmdbId,
+    metadataState,
+    lastSeenAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VideoRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.path == this.path &&
+          other.title == this.title &&
+          other.kind == this.kind &&
+          other.showTitle == this.showTitle &&
+          other.showDisplayTitle == this.showDisplayTitle &&
+          other.season == this.season &&
+          other.episode == this.episode &&
+          other.year == this.year &&
+          other.size == this.size &&
+          other.mtime == this.mtime &&
+          other.format == this.format &&
+          other.durationMs == this.durationMs &&
+          other.posterPath == this.posterPath &&
+          other.overview == this.overview &&
+          other.tmdbId == this.tmdbId &&
+          other.metadataState == this.metadataState &&
+          other.lastSeenAt == this.lastSeenAt);
+}
+
+class VideosCompanion extends UpdateCompanion<VideoRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<String> path;
+  final Value<String> title;
+  final Value<String> kind;
+  final Value<String?> showTitle;
+  final Value<String?> showDisplayTitle;
+  final Value<int?> season;
+  final Value<int?> episode;
+  final Value<int?> year;
+  final Value<int?> size;
+  final Value<DateTime?> mtime;
+  final Value<String?> format;
+  final Value<int?> durationMs;
+  final Value<String?> posterPath;
+  final Value<String?> overview;
+  final Value<int?> tmdbId;
+  final Value<String> metadataState;
+  final Value<DateTime?> lastSeenAt;
+  final Value<int> rowid;
+  const VideosCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.path = const Value.absent(),
+    this.title = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.showTitle = const Value.absent(),
+    this.showDisplayTitle = const Value.absent(),
+    this.season = const Value.absent(),
+    this.episode = const Value.absent(),
+    this.year = const Value.absent(),
+    this.size = const Value.absent(),
+    this.mtime = const Value.absent(),
+    this.format = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.posterPath = const Value.absent(),
+    this.overview = const Value.absent(),
+    this.tmdbId = const Value.absent(),
+    this.metadataState = const Value.absent(),
+    this.lastSeenAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VideosCompanion.insert({
+    required String id,
+    required String accountId,
+    required String path,
+    required String title,
+    this.kind = const Value.absent(),
+    this.showTitle = const Value.absent(),
+    this.showDisplayTitle = const Value.absent(),
+    this.season = const Value.absent(),
+    this.episode = const Value.absent(),
+    this.year = const Value.absent(),
+    this.size = const Value.absent(),
+    this.mtime = const Value.absent(),
+    this.format = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.posterPath = const Value.absent(),
+    this.overview = const Value.absent(),
+    this.tmdbId = const Value.absent(),
+    this.metadataState = const Value.absent(),
+    this.lastSeenAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       accountId = Value(accountId),
+       path = Value(path),
+       title = Value(title);
+  static Insertable<VideoRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? path,
+    Expression<String>? title,
+    Expression<String>? kind,
+    Expression<String>? showTitle,
+    Expression<String>? showDisplayTitle,
+    Expression<int>? season,
+    Expression<int>? episode,
+    Expression<int>? year,
+    Expression<int>? size,
+    Expression<DateTime>? mtime,
+    Expression<String>? format,
+    Expression<int>? durationMs,
+    Expression<String>? posterPath,
+    Expression<String>? overview,
+    Expression<int>? tmdbId,
+    Expression<String>? metadataState,
+    Expression<DateTime>? lastSeenAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (path != null) 'path': path,
+      if (title != null) 'title': title,
+      if (kind != null) 'kind': kind,
+      if (showTitle != null) 'show_title': showTitle,
+      if (showDisplayTitle != null) 'show_display_title': showDisplayTitle,
+      if (season != null) 'season': season,
+      if (episode != null) 'episode': episode,
+      if (year != null) 'year': year,
+      if (size != null) 'size': size,
+      if (mtime != null) 'mtime': mtime,
+      if (format != null) 'format': format,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (posterPath != null) 'poster_path': posterPath,
+      if (overview != null) 'overview': overview,
+      if (tmdbId != null) 'tmdb_id': tmdbId,
+      if (metadataState != null) 'metadata_state': metadataState,
+      if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VideosCompanion copyWith({
+    Value<String>? id,
+    Value<String>? accountId,
+    Value<String>? path,
+    Value<String>? title,
+    Value<String>? kind,
+    Value<String?>? showTitle,
+    Value<String?>? showDisplayTitle,
+    Value<int?>? season,
+    Value<int?>? episode,
+    Value<int?>? year,
+    Value<int?>? size,
+    Value<DateTime?>? mtime,
+    Value<String?>? format,
+    Value<int?>? durationMs,
+    Value<String?>? posterPath,
+    Value<String?>? overview,
+    Value<int?>? tmdbId,
+    Value<String>? metadataState,
+    Value<DateTime?>? lastSeenAt,
+    Value<int>? rowid,
+  }) {
+    return VideosCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      path: path ?? this.path,
+      title: title ?? this.title,
+      kind: kind ?? this.kind,
+      showTitle: showTitle ?? this.showTitle,
+      showDisplayTitle: showDisplayTitle ?? this.showDisplayTitle,
+      season: season ?? this.season,
+      episode: episode ?? this.episode,
+      year: year ?? this.year,
+      size: size ?? this.size,
+      mtime: mtime ?? this.mtime,
+      format: format ?? this.format,
+      durationMs: durationMs ?? this.durationMs,
+      posterPath: posterPath ?? this.posterPath,
+      overview: overview ?? this.overview,
+      tmdbId: tmdbId ?? this.tmdbId,
+      metadataState: metadataState ?? this.metadataState,
+      lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (showTitle.present) {
+      map['show_title'] = Variable<String>(showTitle.value);
+    }
+    if (showDisplayTitle.present) {
+      map['show_display_title'] = Variable<String>(showDisplayTitle.value);
+    }
+    if (season.present) {
+      map['season'] = Variable<int>(season.value);
+    }
+    if (episode.present) {
+      map['episode'] = Variable<int>(episode.value);
+    }
+    if (year.present) {
+      map['year'] = Variable<int>(year.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (mtime.present) {
+      map['mtime'] = Variable<DateTime>(mtime.value);
+    }
+    if (format.present) {
+      map['format'] = Variable<String>(format.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (posterPath.present) {
+      map['poster_path'] = Variable<String>(posterPath.value);
+    }
+    if (overview.present) {
+      map['overview'] = Variable<String>(overview.value);
+    }
+    if (tmdbId.present) {
+      map['tmdb_id'] = Variable<int>(tmdbId.value);
+    }
+    if (metadataState.present) {
+      map['metadata_state'] = Variable<String>(metadataState.value);
+    }
+    if (lastSeenAt.present) {
+      map['last_seen_at'] = Variable<DateTime>(lastSeenAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VideosCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('path: $path, ')
+          ..write('title: $title, ')
+          ..write('kind: $kind, ')
+          ..write('showTitle: $showTitle, ')
+          ..write('showDisplayTitle: $showDisplayTitle, ')
+          ..write('season: $season, ')
+          ..write('episode: $episode, ')
+          ..write('year: $year, ')
+          ..write('size: $size, ')
+          ..write('mtime: $mtime, ')
+          ..write('format: $format, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('posterPath: $posterPath, ')
+          ..write('overview: $overview, ')
+          ..write('tmdbId: $tmdbId, ')
+          ..write('metadataState: $metadataState, ')
+          ..write('lastSeenAt: $lastSeenAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2568,6 +4177,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $FavoritesTable favorites = $FavoritesTable(this);
   late final $PlaylistsTable playlists = $PlaylistsTable(this);
   late final $PlaylistItemsTable playlistItems = $PlaylistItemsTable(this);
+  late final $VideoProgressTable videoProgress = $VideoProgressTable(this);
+  late final $VideosTable videos = $VideosTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2579,6 +4190,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     favorites,
     playlists,
     playlistItems,
+    videoProgress,
+    videos,
   ];
 }
 
@@ -2589,6 +4202,7 @@ typedef $$SourcesTableCreateCompanionBuilder = SourcesCompanion Function({
   Value<String?> baseUrl,
   Value<String?> username,
   Value<String> rootPath,
+  Value<String> videoRootPath,
   Value<DateTime> createdAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> rowid,
@@ -2600,6 +4214,7 @@ typedef $$SourcesTableUpdateCompanionBuilder = SourcesCompanion Function({
   Value<String?> baseUrl,
   Value<String?> username,
   Value<String> rootPath,
+  Value<String> videoRootPath,
   Value<DateTime> createdAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> rowid,
@@ -2641,6 +4256,11 @@ class $$SourcesTableFilterComposer
 
   ColumnFilters<String> get rootPath => $composableBuilder(
     column: $table.rootPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get videoRootPath => $composableBuilder(
+    column: $table.videoRootPath,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2694,6 +4314,11 @@ class $$SourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get videoRootPath => $composableBuilder(
+    column: $table.videoRootPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2731,6 +4356,11 @@ class $$SourcesTableAnnotationComposer
 
   GeneratedColumn<String> get rootPath =>
       $composableBuilder(column: $table.rootPath, builder: (column) => column);
+
+  GeneratedColumn<String> get videoRootPath => $composableBuilder(
+    column: $table.videoRootPath,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2775,6 +4405,7 @@ class $$SourcesTableTableManager
                 Value<String?> baseUrl = const Value.absent(),
                 Value<String?> username = const Value.absent(),
                 Value<String> rootPath = const Value.absent(),
+                Value<String> videoRootPath = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2785,6 +4416,7 @@ class $$SourcesTableTableManager
                 baseUrl: baseUrl,
                 username: username,
                 rootPath: rootPath,
+                videoRootPath: videoRootPath,
                 createdAt: createdAt,
                 lastConnectedAt: lastConnectedAt,
                 rowid: rowid,
@@ -2797,6 +4429,7 @@ class $$SourcesTableTableManager
                 Value<String?> baseUrl = const Value.absent(),
                 Value<String?> username = const Value.absent(),
                 Value<String> rootPath = const Value.absent(),
+                Value<String> videoRootPath = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2807,6 +4440,7 @@ class $$SourcesTableTableManager
                 baseUrl: baseUrl,
                 username: username,
                 rootPath: rootPath,
+                videoRootPath: videoRootPath,
                 createdAt: createdAt,
                 lastConnectedAt: lastConnectedAt,
                 rowid: rowid,
@@ -3967,6 +5601,757 @@ typedef $$PlaylistItemsTableProcessedTableManager =
       PlaylistItemRow,
       PrefetchHooks Function()
     >;
+typedef $$VideoProgressTableCreateCompanionBuilder =
+    VideoProgressCompanion Function({
+      required String id,
+      required String accountId,
+      required String path,
+      required String title,
+      Value<int> positionMs,
+      Value<int?> durationMs,
+      Value<bool> completed,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$VideoProgressTableUpdateCompanionBuilder =
+    VideoProgressCompanion Function({
+      Value<String> id,
+      Value<String> accountId,
+      Value<String> path,
+      Value<String> title,
+      Value<int> positionMs,
+      Value<int?> durationMs,
+      Value<bool> completed,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$VideoProgressTableFilterComposer
+    extends Composer<_$AppDatabase, $VideoProgressTable> {
+  $$VideoProgressTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get completed => $composableBuilder(
+    column: $table.completed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VideoProgressTableOrderingComposer
+    extends Composer<_$AppDatabase, $VideoProgressTable> {
+  $$VideoProgressTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get completed => $composableBuilder(
+    column: $table.completed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VideoProgressTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VideoProgressTable> {
+  $$VideoProgressTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<int> get positionMs => $composableBuilder(
+    column: $table.positionMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get completed =>
+      $composableBuilder(column: $table.completed, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$VideoProgressTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VideoProgressTable,
+          VideoProgressRow,
+          $$VideoProgressTableFilterComposer,
+          $$VideoProgressTableOrderingComposer,
+          $$VideoProgressTableAnnotationComposer,
+          $$VideoProgressTableCreateCompanionBuilder,
+          $$VideoProgressTableUpdateCompanionBuilder,
+          (
+            VideoProgressRow,
+            BaseReferences<
+              _$AppDatabase,
+              $VideoProgressTable,
+              VideoProgressRow
+            >,
+          ),
+          VideoProgressRow,
+          PrefetchHooks Function()
+        > {
+  $$VideoProgressTableTableManager(_$AppDatabase db, $VideoProgressTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VideoProgressTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VideoProgressTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VideoProgressTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String> path = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<int> positionMs = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<bool> completed = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VideoProgressCompanion(
+                id: id,
+                accountId: accountId,
+                path: path,
+                title: title,
+                positionMs: positionMs,
+                durationMs: durationMs,
+                completed: completed,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String accountId,
+                required String path,
+                required String title,
+                Value<int> positionMs = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<bool> completed = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VideoProgressCompanion.insert(
+                id: id,
+                accountId: accountId,
+                path: path,
+                title: title,
+                positionMs: positionMs,
+                durationMs: durationMs,
+                completed: completed,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VideoProgressTable, VideoProgressRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $VideoProgressTable,
+                    VideoProgressRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VideoProgressTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VideoProgressTable,
+      VideoProgressRow,
+      $$VideoProgressTableFilterComposer,
+      $$VideoProgressTableOrderingComposer,
+      $$VideoProgressTableAnnotationComposer,
+      $$VideoProgressTableCreateCompanionBuilder,
+      $$VideoProgressTableUpdateCompanionBuilder,
+      (
+        VideoProgressRow,
+        BaseReferences<_$AppDatabase, $VideoProgressTable, VideoProgressRow>,
+      ),
+      VideoProgressRow,
+      PrefetchHooks Function()
+    >;
+typedef $$VideosTableCreateCompanionBuilder = VideosCompanion Function({
+  required String id,
+  required String accountId,
+  required String path,
+  required String title,
+  Value<String> kind,
+  Value<String?> showTitle,
+  Value<String?> showDisplayTitle,
+  Value<int?> season,
+  Value<int?> episode,
+  Value<int?> year,
+  Value<int?> size,
+  Value<DateTime?> mtime,
+  Value<String?> format,
+  Value<int?> durationMs,
+  Value<String?> posterPath,
+  Value<String?> overview,
+  Value<int?> tmdbId,
+  Value<String> metadataState,
+  Value<DateTime?> lastSeenAt,
+  Value<int> rowid,
+});
+typedef $$VideosTableUpdateCompanionBuilder = VideosCompanion Function({
+  Value<String> id,
+  Value<String> accountId,
+  Value<String> path,
+  Value<String> title,
+  Value<String> kind,
+  Value<String?> showTitle,
+  Value<String?> showDisplayTitle,
+  Value<int?> season,
+  Value<int?> episode,
+  Value<int?> year,
+  Value<int?> size,
+  Value<DateTime?> mtime,
+  Value<String?> format,
+  Value<int?> durationMs,
+  Value<String?> posterPath,
+  Value<String?> overview,
+  Value<int?> tmdbId,
+  Value<String> metadataState,
+  Value<DateTime?> lastSeenAt,
+  Value<int> rowid,
+});
+
+class $$VideosTableFilterComposer
+    extends Composer<_$AppDatabase, $VideosTable> {
+  $$VideosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get showTitle => $composableBuilder(
+    column: $table.showTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get showDisplayTitle => $composableBuilder(
+    column: $table.showDisplayTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get season => $composableBuilder(
+    column: $table.season,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get episode => $composableBuilder(
+    column: $table.episode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get mtime => $composableBuilder(
+    column: $table.mtime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get format => $composableBuilder(
+    column: $table.format,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get posterPath => $composableBuilder(
+    column: $table.posterPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get overview => $composableBuilder(
+    column: $table.overview,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tmdbId => $composableBuilder(
+    column: $table.tmdbId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get metadataState => $composableBuilder(
+    column: $table.metadataState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VideosTableOrderingComposer
+    extends Composer<_$AppDatabase, $VideosTable> {
+  $$VideosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get showTitle => $composableBuilder(
+    column: $table.showTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get showDisplayTitle => $composableBuilder(
+    column: $table.showDisplayTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get season => $composableBuilder(
+    column: $table.season,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get episode => $composableBuilder(
+    column: $table.episode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get year => $composableBuilder(
+    column: $table.year,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get mtime => $composableBuilder(
+    column: $table.mtime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get format => $composableBuilder(
+    column: $table.format,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get posterPath => $composableBuilder(
+    column: $table.posterPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get overview => $composableBuilder(
+    column: $table.overview,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tmdbId => $composableBuilder(
+    column: $table.tmdbId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get metadataState => $composableBuilder(
+    column: $table.metadataState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VideosTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VideosTable> {
+  $$VideosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get showTitle =>
+      $composableBuilder(column: $table.showTitle, builder: (column) => column);
+
+  GeneratedColumn<String> get showDisplayTitle => $composableBuilder(
+    column: $table.showDisplayTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get season =>
+      $composableBuilder(column: $table.season, builder: (column) => column);
+
+  GeneratedColumn<int> get episode =>
+      $composableBuilder(column: $table.episode, builder: (column) => column);
+
+  GeneratedColumn<int> get year =>
+      $composableBuilder(column: $table.year, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get mtime =>
+      $composableBuilder(column: $table.mtime, builder: (column) => column);
+
+  GeneratedColumn<String> get format =>
+      $composableBuilder(column: $table.format, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get posterPath => $composableBuilder(
+    column: $table.posterPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get overview =>
+      $composableBuilder(column: $table.overview, builder: (column) => column);
+
+  GeneratedColumn<int> get tmdbId =>
+      $composableBuilder(column: $table.tmdbId, builder: (column) => column);
+
+  GeneratedColumn<String> get metadataState => $composableBuilder(
+    column: $table.metadataState,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => column,
+  );
+}
+
+class $$VideosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VideosTable,
+          VideoRow,
+          $$VideosTableFilterComposer,
+          $$VideosTableOrderingComposer,
+          $$VideosTableAnnotationComposer,
+          $$VideosTableCreateCompanionBuilder,
+          $$VideosTableUpdateCompanionBuilder,
+          (VideoRow, BaseReferences<_$AppDatabase, $VideosTable, VideoRow>),
+          VideoRow,
+          PrefetchHooks Function()
+        > {
+  $$VideosTableTableManager(_$AppDatabase db, $VideosTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VideosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VideosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VideosTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String> path = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String?> showTitle = const Value.absent(),
+                Value<String?> showDisplayTitle = const Value.absent(),
+                Value<int?> season = const Value.absent(),
+                Value<int?> episode = const Value.absent(),
+                Value<int?> year = const Value.absent(),
+                Value<int?> size = const Value.absent(),
+                Value<DateTime?> mtime = const Value.absent(),
+                Value<String?> format = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> posterPath = const Value.absent(),
+                Value<String?> overview = const Value.absent(),
+                Value<int?> tmdbId = const Value.absent(),
+                Value<String> metadataState = const Value.absent(),
+                Value<DateTime?> lastSeenAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VideosCompanion(
+                id: id,
+                accountId: accountId,
+                path: path,
+                title: title,
+                kind: kind,
+                showTitle: showTitle,
+                showDisplayTitle: showDisplayTitle,
+                season: season,
+                episode: episode,
+                year: year,
+                size: size,
+                mtime: mtime,
+                format: format,
+                durationMs: durationMs,
+                posterPath: posterPath,
+                overview: overview,
+                tmdbId: tmdbId,
+                metadataState: metadataState,
+                lastSeenAt: lastSeenAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String accountId,
+                required String path,
+                required String title,
+                Value<String> kind = const Value.absent(),
+                Value<String?> showTitle = const Value.absent(),
+                Value<String?> showDisplayTitle = const Value.absent(),
+                Value<int?> season = const Value.absent(),
+                Value<int?> episode = const Value.absent(),
+                Value<int?> year = const Value.absent(),
+                Value<int?> size = const Value.absent(),
+                Value<DateTime?> mtime = const Value.absent(),
+                Value<String?> format = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> posterPath = const Value.absent(),
+                Value<String?> overview = const Value.absent(),
+                Value<int?> tmdbId = const Value.absent(),
+                Value<String> metadataState = const Value.absent(),
+                Value<DateTime?> lastSeenAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VideosCompanion.insert(
+                id: id,
+                accountId: accountId,
+                path: path,
+                title: title,
+                kind: kind,
+                showTitle: showTitle,
+                showDisplayTitle: showDisplayTitle,
+                season: season,
+                episode: episode,
+                year: year,
+                size: size,
+                mtime: mtime,
+                format: format,
+                durationMs: durationMs,
+                posterPath: posterPath,
+                overview: overview,
+                tmdbId: tmdbId,
+                metadataState: metadataState,
+                lastSeenAt: lastSeenAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VideosTable, VideoRow>(table),
+                  BaseReferences<_$AppDatabase, $VideosTable, VideoRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VideosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VideosTable,
+      VideoRow,
+      $$VideosTableFilterComposer,
+      $$VideosTableOrderingComposer,
+      $$VideosTableAnnotationComposer,
+      $$VideosTableCreateCompanionBuilder,
+      $$VideosTableUpdateCompanionBuilder,
+      (VideoRow, BaseReferences<_$AppDatabase, $VideosTable, VideoRow>),
+      VideoRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3983,4 +6368,8 @@ class $AppDatabaseManager {
       $$PlaylistsTableTableManager(_db, _db.playlists);
   $$PlaylistItemsTableTableManager get playlistItems =>
       $$PlaylistItemsTableTableManager(_db, _db.playlistItems);
+  $$VideoProgressTableTableManager get videoProgress =>
+      $$VideoProgressTableTableManager(_db, _db.videoProgress);
+  $$VideosTableTableManager get videos =>
+      $$VideosTableTableManager(_db, _db.videos);
 }

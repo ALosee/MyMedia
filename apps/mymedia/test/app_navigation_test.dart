@@ -53,7 +53,7 @@ void main() {
 
     await pumpScreen(tester, db, const SourcesScreen());
     expect(find.text('添加 OpenList'), findsOneWidget);
-    expect(find.text('演示曲库'), findsOneWidget);
+    expect(find.text('演示媒体'), findsOneWidget);
 
     await pumpScreen(tester, db, const SettingsScreen());
     expect(find.text('外观'), findsOneWidget);

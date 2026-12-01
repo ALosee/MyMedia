@@ -30,6 +30,12 @@ class AppShell extends ConsumerWidget {
       selectedIcon: Icons.library_music_rounded,
     ),
     _NavItem(
+      path: '/videos',
+      label: '视频',
+      icon: Icons.movie_outlined,
+      selectedIcon: Icons.movie_rounded,
+    ),
+    _NavItem(
       path: '/sources',
       label: '媒体源',
       icon: Icons.cloud_queue_outlined,

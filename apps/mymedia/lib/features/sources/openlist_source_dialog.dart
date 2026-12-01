@@ -175,6 +175,7 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
   late final TextEditingController _passwordController;
   late final TextEditingController _otpController;
   late final TextEditingController _rootController;
+  late final TextEditingController _videoRootController;
 
   String _scheme = OpenListAddress.httpScheme;
   bool _loading = false;
@@ -197,6 +198,9 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
     _passwordController = TextEditingController();
     _otpController = TextEditingController();
     _rootController = TextEditingController(text: source?.rootPath ?? '/');
+    _videoRootController = TextEditingController(
+      text: source?.videoRootPath ?? '/',
+    );
   }
 
   @override
@@ -208,6 +212,7 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
     _passwordController.dispose();
     _otpController.dispose();
     _rootController.dispose();
+    _videoRootController.dispose();
     super.dispose();
   }
 
@@ -346,10 +351,19 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _rootController,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: '音乐根目录',
                       hintText: '/Music',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _videoRootController,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      labelText: '视频根目录',
+                      hintText: '/Movies 或留空使用 /',
                     ),
                   ),
                   if (_error != null) ...[
@@ -490,6 +504,7 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
           password: _passwordController.text,
           otp: _otpController.text,
           rootPath: _rootController.text,
+          videoRootPath: _videoRootController.text,
         );
       } else {
         await controller.updateOpenList(
@@ -500,6 +515,7 @@ class _OpenListSourceFormState extends ConsumerState<OpenListSourceForm> {
           password: _passwordController.text,
           otp: _otpController.text,
           rootPath: _rootController.text,
+          videoRootPath: _videoRootController.text,
         );
       }
       if (!mounted) return;

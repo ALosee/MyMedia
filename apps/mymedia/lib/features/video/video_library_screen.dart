@@ -1,0 +1,424 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import '../../core/formatters.dart';
+import '../../domain/video.dart';
+import '../../ui/overlay_inset.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import 'video_play_request.dart';
+import 'video_poster.dart';
+
+/// Folder-free video library: indexed movies and TV shows, mirroring the
+/// track/album structure of the music library.
+class VideoLibraryScreen extends ConsumerStatefulWidget {
+  const VideoLibraryScreen({super.key});
+
+  @override
+  ConsumerState<VideoLibraryScreen> createState() => _VideoLibraryScreenState();
+}
+
+class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  int _tab = 0;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final videosAsync = ref.watch(videosProvider);
+    final movies = ref.watch(videoMoviesProvider);
+    final shows = ref.watch(videoShowsProvider);
+    final progress =
+        ref.watch(videoProgressProvider).value ?? const <VideoProgressEntry>[];
+    final progressById = <String, VideoProgressEntry>{
+      for (final entry in progress) entry.id: entry,
+    };
+    final compact = MediaQuery.sizeOf(context).width < 620;
+    final overlayInset = AppOverlayInset.of(context);
+    final query = _query.trim().toLowerCase();
+
+    final visibleMovies = movies
+        .where(
+          (video) =>
+              query.isEmpty ||
+              '${video.title} ${video.year ?? ''} ${video.format ?? ''}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+    final visibleShows = shows
+        .where(
+          (show) => query.isEmpty || show.title.toLowerCase().contains(query),
+        )
+        .toList();
+    final hasVideos = (videosAsync.value?.isNotEmpty ?? false);
+
+    return PageContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+              top: compact ? 18 : 24,
+              bottom: compact ? 12 : 16,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '视频',
+                    style: Theme.of(context).textTheme.displaySmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: '管理媒体源',
+                  onPressed: () => context.go('/sources'),
+                  icon: const Icon(Icons.cloud_queue_outlined, size: 20),
+                ),
+              ],
+            ),
+          ),
+          TextField(
+            controller: _searchController,
+            enabled: hasVideos,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded, size: 19),
+              hintText: '搜索电影、剧集',
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                    ),
+            ),
+          ),
+          SizedBox(height: compact ? 10 : 12),
+          SizedBox(
+            height: 38,
+            child: Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: PillTabs<int>(
+                      tabs: const [
+                        PillTab<int>(value: 0, label: '电影'),
+                        PillTab<int>(value: 1, label: '剧集'),
+                      ],
+                      value: _tab,
+                      onChanged: (value) => setState(() => _tab = value),
+                    ),
+                  ),
+                ),
+                if (_tab == 0 && visibleMovies.isNotEmpty)
+                  StatusChip(
+                    label: '${visibleMovies.length} 部',
+                    color: context.appColors.muted,
+                  ),
+                if (_tab == 1 && visibleShows.isNotEmpty)
+                  StatusChip(
+                    label: '${visibleShows.length} 部',
+                    color: context.appColors.muted,
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 10 : 14),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: overlayInset + 12),
+              child: _buildBody(
+                videosAsync: videosAsync,
+                visibleMovies: visibleMovies,
+                visibleShows: visibleShows,
+                progressById: progressById,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody({
+    required AsyncValue<List<VideoItem>> videosAsync,
+    required List<VideoItem> visibleMovies,
+    required List<VideoShow> visibleShows,
+    required Map<String, VideoProgressEntry> progressById,
+  }) {
+    if (videosAsync.isLoading && videosAsync.value == null) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.2),
+        ),
+      );
+    }
+    if (videosAsync.hasError) {
+      return EmptyState(
+        icon: Icons.video_library_outlined,
+        title: '视频库读取失败',
+        message: videosAsync.error.toString(),
+      );
+    }
+    if ((videosAsync.value ?? const <VideoItem>[]).isEmpty) {
+      return EmptyState(
+        icon: Icons.video_library_outlined,
+        title: '视频库还是空的',
+        message: '到媒体源页给 OpenList 源设置「视频根目录」，然后扫描视频。',
+        actionLabel: '去媒体源',
+        onAction: () => context.go('/sources'),
+      );
+    }
+
+    if (_tab == 0) {
+      if (visibleMovies.isEmpty) {
+        return EmptyState(
+          icon: Icons.movie_filter_outlined,
+          title: '没有电影',
+          message: _query.isEmpty ? '扫描到的非剧集视频会显示在这里。' : '没有匹配「$_query」的电影。',
+        );
+      }
+      return SurfaceCard(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          itemCount: visibleMovies.length,
+          separatorBuilder: (_, _) =>
+              const Divider(height: 1, indent: 88, endIndent: 12),
+          itemBuilder: (context, index) {
+            final movie = visibleMovies[index];
+            return _MovieTile(
+              movie: movie,
+              progress: progressById[movie.id],
+              onTap: () => _openVideo(movie, progressById[movie.id]),
+            );
+          },
+        ),
+      );
+    }
+
+    if (visibleShows.isEmpty) {
+      return EmptyState(
+        icon: Icons.live_tv_outlined,
+        title: '没有剧集',
+        message: _query.isEmpty
+            ? '文件名里带 S01E02 等标记的视频会自动归到剧集。'
+            : '没有匹配「$_query」的剧集。',
+      );
+    }
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: visibleShows.length,
+        separatorBuilder: (_, _) =>
+            const Divider(height: 1, indent: 80, endIndent: 12),
+        itemBuilder: (context, index) {
+          final show = visibleShows[index];
+          return _ShowTile(
+            show: show,
+            onTap: () => context.push('/show', extra: show),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openVideo(VideoItem video, VideoProgressEntry? progress) {
+    context.push(
+      '/video-player',
+      extra: VideoPlayRequest(
+        accountId: video.accountId,
+        item: video.toMediaItem(),
+        startAt: progress != null && !progress.completed
+            ? progress.position
+            : null,
+      ),
+    );
+  }
+}
+
+class _MovieTile extends StatelessWidget {
+  const _MovieTile({
+    required this.movie,
+    required this.progress,
+    required this.onTap,
+  });
+
+  final VideoItem movie;
+  final VideoProgressEntry? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final fraction = progress?.fraction ?? 0;
+    final meta = [
+      if (movie.year != null) '${movie.year}',
+      if (movie.format != null) movie.format!,
+      if (movie.size != null) formatBytes(movie.size),
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: colors.surfaceAlt.withValues(alpha: 0.65),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                VideoPoster(
+                  path: movie.posterPath,
+                  icon: Icons.movie_outlined,
+                  width: 72,
+                  height: 44,
+                  radius: 8,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        movie.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        meta.isEmpty ? '电影' : meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: colors.muted),
+                      ),
+                      if (fraction > 0) ...[
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: fraction,
+                            minHeight: 2,
+                            backgroundColor: colors.surfaceAlt,
+                            color: colors.accent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.play_circle_outline_rounded,
+                  size: 20,
+                  color: colors.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShowTile extends StatelessWidget {
+  const _ShowTile({required this.show, required this.onTap});
+
+  final VideoShow show;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final meta = [
+      if (show.year != null) '${show.year}',
+      '${show.seasonCount} 季',
+      '${show.episodes.length} 集',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: colors.surfaceAlt.withValues(alpha: 0.65),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                VideoPoster(
+                  path: show.posterPath,
+                  icon: Icons.live_tv_outlined,
+                  width: 48,
+                  height: 64,
+                  radius: 8,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        show.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: colors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
