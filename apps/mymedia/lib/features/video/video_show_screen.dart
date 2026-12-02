@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
+import '../../domain/media.dart';
 import '../../domain/video.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -31,6 +32,16 @@ class VideoShowScreen extends ConsumerWidget {
     }
     final seasons = bySeason.keys.toList()
       ..sort((a, b) => (a ?? 0).compareTo(b ?? 0));
+    final orderedEpisodes = [
+      for (final season in seasons) ...bySeason[season]!,
+    ];
+    final playlist = [
+      for (final episode in orderedEpisodes) episode.toMediaItem(),
+    ];
+    final playlistIndexById = {
+      for (var index = 0; index < orderedEpisodes.length; index++)
+        orderedEpisodes[index].id: index,
+    };
 
     return Scaffold(
       body: SafeArea(
@@ -84,6 +95,11 @@ class VideoShowScreen extends ConsumerWidget {
                                   episode: bySeason[season]![index],
                                   progress:
                                       progressById[bySeason[season]![index].id],
+                                  playlist: playlist,
+                                  playlistIndex:
+                                      playlistIndexById[bySeason[season]![index]
+                                          .id] ??
+                                      0,
                                 ),
                               ],
                             ],
@@ -154,10 +170,17 @@ class _ShowHeader extends StatelessWidget {
 }
 
 class _EpisodeTile extends StatelessWidget {
-  const _EpisodeTile({required this.episode, required this.progress});
+  const _EpisodeTile({
+    required this.episode,
+    required this.progress,
+    required this.playlist,
+    required this.playlistIndex,
+  });
 
   final VideoItem episode;
   final VideoProgressEntry? progress;
+  final List<MediaItem> playlist;
+  final int playlistIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +208,8 @@ class _EpisodeTile extends StatelessWidget {
               startAt: progress != null && !progress!.completed
                   ? progress!.position
                   : null,
+              playlist: playlist,
+              playlistIndex: playlistIndex,
             ),
           ),
           borderRadius: BorderRadius.circular(10),

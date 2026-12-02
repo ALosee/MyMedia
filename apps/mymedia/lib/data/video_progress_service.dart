@@ -28,6 +28,10 @@ class VideoProgressService {
     return row?.toDomain();
   }
 
+  /// One-shot snapshot used by the player playlist; unlike [watchAll] it does
+  /// not keep a database subscription alive.
+  Future<List<VideoProgressEntry>> all() => watchAll().first;
+
   Future<void> save({
     required MediaItem item,
     required Duration position,

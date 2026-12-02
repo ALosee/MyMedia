@@ -138,6 +138,10 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
       );
     }
 
+    final files = _entries.where((entry) => !entry.isFolder).toList();
+    final playlistIndexById = {
+      for (var index = 0; index < files.length; index++) files[index].id: index,
+    };
     return SurfaceCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ListView.separated(
@@ -159,6 +163,8 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
                     accountId: widget.sourceId,
                     item: entry,
                     diagnostics: true,
+                    playlist: files,
+                    playlistIndex: playlistIndexById[entry.id] ?? 0,
                   ),
                 );
               }

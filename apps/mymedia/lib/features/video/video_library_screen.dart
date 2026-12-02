@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
+import '../../domain/media.dart';
 import '../../domain/video.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
@@ -192,6 +193,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
           message: _query.isEmpty ? '扫描到的非剧集视频会显示在这里。' : '没有匹配「$_query」的电影。',
         );
       }
+      final playlist = [for (final movie in visibleMovies) movie.toMediaItem()];
       return SurfaceCard(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: ListView.separated(
@@ -204,7 +206,12 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
             return _MovieTile(
               movie: movie,
               progress: progressById[movie.id],
-              onTap: () => _openVideo(movie, progressById[movie.id]),
+              onTap: () => _openVideo(
+                movie,
+                progressById[movie.id],
+                playlist: playlist,
+                index: index,
+              ),
             );
           },
         ),
@@ -238,7 +245,12 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     );
   }
 
-  void _openVideo(VideoItem video, VideoProgressEntry? progress) {
+  void _openVideo(
+    VideoItem video,
+    VideoProgressEntry? progress, {
+    required List<MediaItem> playlist,
+    required int index,
+  }) {
     context.push(
       '/video-player',
       extra: VideoPlayRequest(
@@ -247,6 +259,8 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
         startAt: progress != null && !progress.completed
             ? progress.position
             : null,
+        playlist: playlist,
+        playlistIndex: index,
       ),
     );
   }

@@ -33,6 +33,7 @@ class MediaKitVideoEngine implements VideoEngine {
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Map<String, AudioTrack> _audioById = {};
   final Map<String, SubtitleTrack> _subtitleById = {};
+  bool _disposed = false;
 
   VideoEngineState _state = const VideoEngineState();
 
@@ -179,6 +180,8 @@ class MediaKitVideoEngine implements VideoEngine {
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

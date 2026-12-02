@@ -2,16 +2,26 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:screen_brightness/screen_brightness.dart';
+import 'package:window_manager/window_manager.dart' show WindowManager;
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../data/video_progress_service.dart';
+import '../../domain/media.dart';
+import '../../domain/video.dart';
 import '../../playback/video_engine.dart';
 import '../player/player_controller.dart';
 import 'video_play_request.dart';
+import 'video_player_controls.dart';
+import 'video_playlist_sheet.dart';
+import 'video_track_sheet.dart';
 
 const _movieAudioSession = AudioSessionConfiguration(
   avAudioSessionCategory: AVAudioSessionCategory.playback,
@@ -22,6 +32,8 @@ const _movieAudioSession = AudioSessionConfiguration(
   ),
   androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
 );
+
+enum _PanMode { seek, brightness, volume }
 
 /// Product video player: resolves a source URL, opens it with libmpv, stores
 /// resume progress and exposes the P0 diagnostics when requested.
@@ -34,7 +46,8 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
+    with WidgetsBindingObserver {
   VideoEngine? _engine;
   Widget? _surface;
   StreamSubscription<VideoEngineState>? _subscription;
@@ -47,37 +60,168 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   bool _hasHeaders = false;
   bool _showDiagnostics = false;
   bool _controlsVisible = true;
+  bool _locked = false;
+  bool _fullscreen = false;
   bool _softwareDecode = false;
   bool _dragging = false;
   Duration _dragPosition = Duration.zero;
   DateTime? _openStart;
   late final VideoProgressService _progressService;
   Timer? _progressTimer;
+  Timer? _hudTimer;
+  Timer? _upNextTimer;
+  Timer? _noticeTimer;
+  Duration? _noticePosition;
   Duration? _lastSavedPosition;
   bool _completionSaved = false;
   bool _recovering = false;
   DateTime? _lastRecoveryAt;
+  int _openGeneration = 0;
+
+  late List<MediaItem> _queue;
+  late int _queueIndex;
+  late MediaItem _item;
+
+  double _preferredSpeed = 1;
+  double _preferredVolume = 1;
+  double _lastAudibleVolume = 1;
+  double _brightness = 0.5;
+  bool _brightnessChanged = false;
+
+  _PanMode? _panMode;
+  Offset _panStart = Offset.zero;
+  Duration _panStartPosition = Duration.zero;
+  double _panStartVolume = 1;
+  double _panStartBrightness = 0.5;
+  bool _hudVisible = false;
+  IconData _hudIcon = Icons.volume_up_rounded;
+  String _hudTitle = '';
+  String _hudDetail = '';
+  double _hudProgress = 0;
+
+  bool _showUpNextCard = false;
+  int _upNextSeconds = 5;
+  bool _unlockHintVisible = false;
+  Timer? _unlockHintTimer;
+
+  bool get _isMobilePlatform =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  bool get _isDesktopPlatform =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initQueue();
+    HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     _showDiagnostics = widget.request.diagnostics;
     _progressService = ref.read(videoProgressServiceProvider);
     _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       unawaited(_saveProgress());
     });
     unawaited(_configureAudioSession(video: true));
-    unawaited(_open());
+    if (_isMobilePlatform) {
+      unawaited(_readBrightness());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncMobileImmersiveFromView();
+      });
+    }
+    unawaited(_open(startAt: widget.request.startAt));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
+    _openGeneration++;
+    _hudTimer?.cancel();
+    _upNextTimer?.cancel();
+    _noticeTimer?.cancel();
+    _unlockHintTimer?.cancel();
     _progressTimer?.cancel();
     unawaited(_saveProgress());
-    _subscription?.cancel();
-    _engine?.dispose();
+    final subscription = _subscription;
+    final engine = _engine;
+    _subscription = null;
+    _engine = null;
+    if (subscription != null || engine != null) {
+      unawaited(() async {
+        await subscription?.cancel();
+        if (engine != null) {
+          try {
+            await engine.dispose();
+          } catch (error) {
+            debugPrint('VideoEngine dispose failed: $error');
+          }
+        }
+      }());
+    }
     unawaited(_configureAudioSession(video: false));
+    unawaited(_restorePlayerChrome());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_saveProgress());
+    } else if (state == AppLifecycleState.resumed) {
+      _syncMobileImmersiveFromView();
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    _syncMobileImmersiveFromView();
+  }
+
+  /// Landscape playback on a phone is true fullscreen: the status and
+  /// navigation bars are hidden, whichever way the device got there (our
+  /// rotate button or the device itself).
+  void _syncMobileImmersiveFromView() {
+    if (!_isMobilePlatform || !mounted) return;
+    final size = View.of(context).physicalSize;
+    final landscape = size.width > size.height;
+    // Re-assert on every metrics change: some Android skins restore the
+    // status bar during a rotation, so a single call at the start is not
+    // enough for a true fullscreen.
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        landscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      ),
+    );
+  }
+
+  void _initQueue() {
+    final request = widget.request;
+    final playlist = request.playlist;
+    if (playlist.length <= 1) {
+      _queue = [request.item];
+      _queueIndex = 0;
+    } else {
+      _queue = List<MediaItem>.of(playlist);
+      var index = request.playlistIndex;
+      if (index < 0 ||
+          index >= _queue.length ||
+          _queue[index].id != request.item.id) {
+        final found = _queue.indexWhere((item) => item.id == request.item.id);
+        if (found >= 0) {
+          index = found;
+        } else {
+          _queue.insert(0, request.item);
+          index = 0;
+        }
+      }
+      _queueIndex = index;
+    }
+    _item = _queue[_queueIndex];
   }
 
   @override
@@ -87,270 +231,828 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final height = MediaQuery.sizeOf(context).height;
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
-    final showVolume = width >= 700;
+    final compact = width < 1000;
+    final showVolume = width >= 1200;
+    final opening = _stage != null && _state.width == null;
+    final initialLoading = engine == null || opening;
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_surface != null)
-            _surface!
-          else
-            const ColoredBox(color: Colors.black),
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-            ),
-          ),
-          if (error != null)
-            Center(
-              child: _ErrorCard(
-                message: error,
-                onRetry: _retry,
-                onBack: _close,
-              ),
-            )
-          else if (engine == null || _state.isLoading && _state.width == null)
-            Center(child: _LoadingCard(stage: _stage ?? '准备中…')),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _ControlsOpacity(
-              visible: _controlsVisible,
-              child: Container(
-                padding: EdgeInsets.fromLTRB(isMacOS ? 84 : 12, 8, 12, 26),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xcc000000), Color(0x00000000)],
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: PopScope(
+        canPop: !_locked,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && _locked) {
+            _unlock();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (_surface != null)
+                _surface!
+              else
+                const ColoredBox(color: Colors.black),
+              Positioned.fill(child: _buildGestureLayer()),
+              if (error != null)
+                Center(
+                  child: _ErrorCard(
+                    message: error,
+                    onRetry: _retry,
+                    onBack: _close,
                   ),
-                ),
-                child: SafeArea(
-                  bottom: false,
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: '返回',
-                        onPressed: _close,
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                        ),
+                )
+              else if (initialLoading)
+                Center(child: _LoadingCard(stage: _stage ?? '准备中…')),
+              if (!initialLoading && _state.isLoading)
+                const IgnorePointer(
+                  child: Center(
+                    child: SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white70,
                       ),
-                      const SizedBox(width: 2),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.request.item.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              widget.request.diagnostics
-                                  ? 'P0 · media_kit / libmpv'
-                                  : '视频 · 每 5 秒记录进度',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (widget.request.diagnostics)
-                        IconButton(
-                          tooltip: 'P0 诊断',
-                          onPressed: () => setState(
-                            () => _showDiagnostics = !_showDiagnostics,
-                          ),
-                          icon: Icon(
-                            _showDiagnostics
-                                ? Icons.analytics_rounded
-                                : Icons.analytics_outlined,
-                            color: Colors.white,
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: '从头播放',
-                        onPressed: () => _engine?.seek(Duration.zero),
-                        icon: const Icon(
-                          Icons.replay_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '重新解析并打开',
-                        onPressed: _retry,
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (_showDiagnostics)
-            Positioned(
-              top: isMacOS ? 74 : 70,
-              right: 12,
-              width: math.min(330, width - 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: height * 0.56),
-                child: _DiagnosticsPanel(
-                  request: widget.request,
-                  state: _state,
-                  stage: _stage,
-                  streamHost: _streamHost,
-                  hasHeaders: _hasHeaders,
-                  resolveMs: _resolveMs,
-                  firstFrameMs: _firstFrameMs,
-                  softwareDecode: _softwareDecode,
-                  onSoftwareDecode: _retryWithSoftwareDecode,
-                  onClose: () => setState(() => _showDiagnostics = false),
-                ),
-              ),
-            ),
-          if (engine != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _ControlsOpacity(
-                visible: _controlsVisible,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 46, 14, 12),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x00000000), Color(0xe6000000)],
                     ),
                   ),
+                ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _ControlsOpacity(
+                  visible: _controlsVisible && !_locked,
+                  child: _buildTopBar(compact: compact, isMacOS: isMacOS),
+                ),
+              ),
+              if (_showDiagnostics)
+                Positioned(
+                  top: compact ? 82 : 76,
+                  right: 10,
+                  width: math.min(330, width - 20),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: height * 0.56),
+                    child: _DiagnosticsPanel(
+                      itemName: _item.name,
+                      state: _state,
+                      stage: _stage,
+                      streamHost: _streamHost,
+                      hasHeaders: _hasHeaders,
+                      resolveMs: _resolveMs,
+                      firstFrameMs: _firstFrameMs,
+                      softwareDecode: _softwareDecode,
+                      onSoftwareDecode: _retryWithSoftwareDecode,
+                      onClose: () => setState(() => _showDiagnostics = false),
+                    ),
+                  ),
+                ),
+              if (_hudVisible)
+                IgnorePointer(
+                  child: Center(
+                    child: _GestureHud(
+                      icon: _hudIcon,
+                      title: _hudTitle,
+                      detail: _hudDetail,
+                      progress: _hudProgress,
+                    ),
+                  ),
+                ),
+              if (_noticePosition != null && !_locked)
+                Positioned(
+                  top: compact ? 82 : 80,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Center(child: _buildResumeNotice()),
+                  ),
+                ),
+              if (engine != null && compact)
+                Positioned.fill(
+                  child: _ControlsOpacity(
+                    visible: _controlsVisible && !_locked,
+                    child: _buildCompactSideControls(),
+                  ),
+                ),
+              if (_showUpNextCard && !_locked)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: compact ? 176 : 140,
                   child: SafeArea(
                     top: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _SeekRow(
-                          state: _state,
-                          dragging: _dragging,
-                          dragPosition: _dragPosition,
-                          onChanged: (position) {
-                            setState(() {
-                              _dragging = true;
-                              _dragPosition = position;
-                            });
-                          },
-                          onSeek: (position) {
-                            engine.seek(position);
-                            setState(() => _dragging = false);
-                          },
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: _state.playing ? '暂停' : '播放',
-                              onPressed: () => _state.playing
-                                  ? engine.pause()
-                                  : engine.play(),
-                              icon: Icon(
-                                _state.playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 30,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '后退 10 秒',
-                              onPressed: () =>
-                                  engine.seek(_seekBy(_state.position, -10)),
-                              icon: const Icon(
-                                Icons.replay_10_rounded,
-                                color: Colors.white,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '前进 10 秒',
-                              onPressed: () =>
-                                  engine.seek(_seekBy(_state.position, 10)),
-                              icon: const Icon(
-                                Icons.forward_10_rounded,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${formatDuration(_state.position)} / '
-                              '${formatDuration(_state.duration)}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                fontSize: 11.5,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            const Spacer(),
-                            if (showVolume) ...[
-                              const Icon(
-                                Icons.volume_down_rounded,
-                                color: Colors.white70,
-                                size: 18,
-                              ),
-                              SizedBox(
-                                width: 110,
-                                child: Slider(
-                                  value: _state.volume,
-                                  onChanged: engine.setVolume,
-                                ),
-                              ),
-                            ],
-                            _SpeedMenu(
-                              state: _state,
-                              onSelected: engine.setSpeed,
-                            ),
-                            _AudioMenu(
-                              state: _state,
-                              onSelected: engine.setAudioTrack,
-                            ),
-                            _SubtitleMenu(
-                              state: _state,
-                              onSelected: engine.setSubtitleTrack,
-                            ),
-                          ],
-                        ),
-                      ],
+                    child: Center(child: _buildUpNextCard()),
+                  ),
+                ),
+              if (engine != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _ControlsOpacity(
+                    visible: _controlsVisible && !_locked,
+                    child: _buildBottomBar(
+                      compact: compact,
+                      showVolume: showVolume,
+                    ),
+                  ),
+                ),
+              if (_locked) _buildLockBadge(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGestureLayer() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      onPanStart: _isMobilePlatform && !_locked ? _handlePanStart : null,
+      onPanUpdate: _isMobilePlatform && !_locked ? _handlePanUpdate : null,
+      onPanEnd: _isMobilePlatform && !_locked ? _handlePanEnd : null,
+      onPanCancel: _isMobilePlatform && !_locked ? _handlePanCancel : null,
+      child: const SizedBox.expand(),
+    );
+  }
+
+  void _handleTap() {
+    if (_locked) {
+      // Tapping the locked video only reveals (or keeps) the unlock hint; it
+      // never unlocks by accident.
+      _showUnlockHint();
+      return;
+    }
+    setState(() => _controlsVisible = !_controlsVisible);
+  }
+
+  /// Desktop playback shortcuts. Registered on [HardwareKeyboard] so they keep
+  /// working after a button takes focus.
+  bool _handleHardwareKey(KeyEvent event) {
+    if (event is! KeyDownEvent || _locked) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final key = event.logicalKey;
+    final engine = _engine;
+    if (key == LogicalKeyboardKey.space) {
+      unawaited(_togglePlay());
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft && engine != null) {
+      unawaited(engine.seek(_seekBy(_state.position, -10)));
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowRight && engine != null) {
+      unawaited(engine.seek(_seekBy(_state.position, 10)));
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _setVolume(_preferredVolume + 0.05);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _setVolume(_preferredVolume - 0.05);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyF) {
+      unawaited(_toggleFullscreen());
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyM) {
+      _toggleMute();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.escape && _fullscreen) {
+      unawaited(_toggleFullscreen());
+      return true;
+    }
+    return false;
+  }
+
+  Widget _buildTopBar({required bool compact, required bool isMacOS}) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final topSize = isMacOS ? 32.0 : 40.0;
+    final topIconSize = isMacOS ? 18.0 : 21.0;
+    final actionTop = isMacOS ? 10.0 : 6.0;
+    final actions = <Widget>[
+      if (widget.request.diagnostics)
+        PlayerIconButton(
+          icon: _showDiagnostics
+              ? Icons.analytics_rounded
+              : Icons.analytics_outlined,
+          tooltip: 'P0 诊断',
+          size: topSize,
+          iconSize: topIconSize,
+          active: _showDiagnostics,
+          onPressed: () => setState(() => _showDiagnostics = !_showDiagnostics),
+        ),
+      if (_isMobilePlatform)
+        PlayerIconButton(
+          icon: landscape
+              ? Icons.stay_current_portrait_rounded
+              : Icons.screen_rotation_rounded,
+          tooltip: landscape ? '竖屏' : '横屏',
+          size: topSize,
+          iconSize: topIconSize,
+          onPressed: _toggleOrientation,
+        ),
+      PlayerIconButton(
+        icon: Icons.playlist_play_rounded,
+        tooltip: '播放列表',
+        size: topSize,
+        iconSize: topIconSize,
+        onPressed: () => unawaited(_openPlaylist()),
+      ),
+    ];
+    return Container(
+      // The macOS title shares its band with the traffic lights; the action
+      // cluster keeps a top and right margin instead of hugging the edge.
+      padding: EdgeInsets.fromLTRB(
+        isMacOS ? 76 : (compact ? 6 : 8),
+        isMacOS ? 0 : 4,
+        isMacOS ? 16 : 12,
+        28,
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xB3000000), Color(0x00000000)],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PlayerIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: '返回',
+              size: topSize,
+              iconSize: topIconSize,
+              onPressed: _close,
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: SizedBox(
+                height: topSize,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 14 : 15.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
             ),
+            Padding(
+              padding: EdgeInsets.only(top: actionTop),
+              child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBar({required bool compact, required bool showVolume}) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 10 : 16,
+        44,
+        compact ? 10 : 16,
+        compact ? 6 : 10,
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00000000), Color(0xE6000000)],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlayerSeekRow(
+              state: _state,
+              dragging: _dragging,
+              dragPosition: _dragPosition,
+              compact: compact,
+              onChanged: (position) {
+                setState(() {
+                  _dragging = true;
+                  _dragPosition = position;
+                });
+              },
+              onSeek: (position) {
+                _engine?.seek(position);
+                setState(() => _dragging = false);
+              },
+            ),
+            if (compact) ...[
+              const SizedBox(height: 2),
+              _buildCompactControls(),
+            ] else
+              _buildDesktopControls(showVolume: showVolume),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timeText({bool compact = false}) {
+    final current = _dragging ? _dragPosition : _state.position;
+    return Text(
+      '${formatDuration(current)} / ${formatDuration(_state.duration)}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.78),
+        fontSize: compact ? 10.5 : 11.5,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+
+  Widget _buildDesktopControls({required bool showVolume}) {
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              _timeText(),
+              if (_queue.length > 1) ...[
+                const SizedBox(width: 8),
+                PlayerIconButton(
+                  icon: Icons.skip_previous_rounded,
+                  tooltip: '上一个',
+                  onPressed: _queueIndex > 0
+                      ? () => unawaited(_switchTo(_queueIndex - 1))
+                      : null,
+                ),
+                PlayerIconButton(
+                  icon: Icons.skip_next_rounded,
+                  tooltip: '下一个',
+                  onPressed: _queueIndex < _queue.length - 1
+                      ? () => unawaited(_switchTo(_queueIndex + 1))
+                      : null,
+                ),
+              ],
+              if (showVolume) ...[
+                const SizedBox(width: 10),
+                PlayerIconButton(
+                  icon: _state.volume <= 0.001
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  tooltip: _state.volume <= 0.001 ? '取消静音' : '静音',
+                  size: 34,
+                  iconSize: 18,
+                  onPressed: _toggleMute,
+                ),
+                SizedBox(
+                  width: 96,
+                  child: SliderTheme(
+                    data: playerSliderTheme(context, thumb: 5),
+                    child: Slider(
+                      value: _state.volume.clamp(0.0, 1.0),
+                      onChanged: _setVolume,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
+              PlayerIconButton(
+                icon: Icons.lock_outline_rounded,
+                tooltip: '锁定屏幕',
+                size: 36,
+                iconSize: 18,
+                onPressed: _lock,
+              ),
+            ],
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlayerIconButton(
+              icon: Icons.replay_10_rounded,
+              tooltip: '后退 10 秒',
+              onPressed: () => _engine?.seek(_seekBy(_state.position, -10)),
+            ),
+            PlayerIconButton(
+              icon: _state.playing
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+              tooltip: _state.playing ? '暂停' : '播放',
+              size: 46,
+              iconSize: 30,
+              onPressed: () => unawaited(_togglePlay()),
+            ),
+            PlayerIconButton(
+              icon: Icons.forward_10_rounded,
+              tooltip: '前进 10 秒',
+              onPressed: () => _engine?.seek(_seekBy(_state.position, 10)),
+            ),
+          ],
+        ),
+        Expanded(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              PlayerSpeedMenu(state: _state, onSelected: _setSpeed),
+              const SizedBox(width: 6),
+              PlayerAudioMenu(
+                state: _state,
+                onSelected: (id) => _engine?.setAudioTrack(id),
+              ),
+              const SizedBox(width: 6),
+              PlayerSubtitleMenu(
+                state: _state,
+                onSelected: (id) => _engine?.setSubtitleTrack(id),
+              ),
+              const SizedBox(width: 2),
+              PlayerIconButton(
+                icon: _fullscreen
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+                tooltip: _fullscreen ? '退出全屏' : '全屏',
+                onPressed: () => unawaited(_toggleFullscreen()),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactControls() {
+    return Row(
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: _timeText(compact: true),
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlayerIconButton(
+              icon: Icons.replay_10_rounded,
+              tooltip: '后退 10 秒',
+              size: 38,
+              iconSize: 20,
+              onPressed: () => _engine?.seek(_seekBy(_state.position, -10)),
+            ),
+            PlayerIconButton(
+              icon: _state.playing
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+              tooltip: _state.playing ? '暂停' : '播放',
+              size: 44,
+              iconSize: 28,
+              onPressed: () => unawaited(_togglePlay()),
+            ),
+            PlayerIconButton(
+              icon: Icons.forward_10_rounded,
+              tooltip: '前进 10 秒',
+              size: 38,
+              iconSize: 20,
+              onPressed: () => _engine?.seek(_seekBy(_state.position, 10)),
+            ),
+          ],
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: PlayerSpeedCycleButton(
+              speed: _state.speed,
+              onTap: _cycleSpeed,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Portrait phones keep the settings off the bottom bar: a bare lock on the
+  /// left, and bare audio / subtitle / playlist icons on the right.
+  Widget _buildCompactSideControls() {
+    final current = _state.subtitleTrack;
+    final subtitlesOff = current == null || current.id == 'no';
+    return SafeArea(
+      child: Stack(
+        children: [
+          Positioned(
+            left: 6,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: PlayerSideButton(
+                icon: Icons.lock_outline_rounded,
+                tooltip: '锁定',
+                onTap: _lock,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 6,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlayerSideButton(
+                    icon: Icons.graphic_eq_rounded,
+                    tooltip: '音轨',
+                    onTap: () => unawaited(_openAudioSheet()),
+                  ),
+                  const SizedBox(height: 18),
+                  PlayerSideButton(
+                    icon: subtitlesOff
+                        ? Icons.subtitles_off_rounded
+                        : Icons.subtitles_rounded,
+                    tooltip: '字幕',
+                    onTap: () => unawaited(_openSubtitleSheet()),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static const _mobileSpeeds = [1.0, 1.25, 1.5, 2.0, 0.75];
+
+  void _cycleSpeed() {
+    final speed = _state.speed;
+    var index = _mobileSpeeds.indexWhere(
+      (value) => (value - speed).abs() < 0.001,
+    );
+    if (index < 0) index = _mobileSpeeds.length - 1;
+    _setSpeed(_mobileSpeeds[(index + 1) % _mobileSpeeds.length]);
+  }
+
+  Future<void> _openAudioSheet() async {
+    final choice = await showVideoTrackSheet(
+      context: context,
+      title: '音轨',
+      tracks: _state.audioTracks,
+      currentId: _state.audioTrack?.id,
+    );
+    if (!mounted || choice == null || !choice.picked) return;
+    final id = choice.id;
+    if (id != null) unawaited(_engine?.setAudioTrack(id));
+  }
+
+  Future<void> _openSubtitleSheet() async {
+    final current = _state.subtitleTrack;
+    final off = current == null || current.id == 'no';
+    final choice = await showVideoTrackSheet(
+      context: context,
+      title: '字幕',
+      tracks: _state.subtitleTracks,
+      currentId: off ? null : current.id,
+      includeOff: true,
+    );
+    if (!mounted || choice == null || !choice.picked) return;
+    unawaited(_engine?.setSubtitleTrack(choice.id));
+  }
+
+  Widget _buildResumeNotice() {
+    final position = _noticePosition;
+    if (position == null) return const SizedBox.shrink();
+    final maxWidth = math.min(430.0, MediaQuery.sizeOf(context).width - 24);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(11, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xF016171A),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.32),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.history_rounded,
+              size: 16,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                '已从 ${formatDuration(position)} 继续播放',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            TextButton(
+              onPressed: () {
+                _dismissNotice();
+                _replay();
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: kPlayerAccent,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: const Text('从头播放'),
+            ),
+            PlayerIconButton(
+              icon: Icons.close_rounded,
+              tooltip: '关闭提示',
+              size: 28,
+              iconSize: 15,
+              color: Colors.white60,
+              onPressed: _dismissNotice,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLockBadge() {
+    return Positioned(
+      left: 0,
+      top: 0,
+      bottom: 0,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Center(
+            child: IgnorePointer(
+              ignoring: !_unlockHintVisible,
+              child: AnimatedOpacity(
+                opacity: _unlockHintVisible ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: ExcludeSemantics(
+                  excluding: !_unlockHintVisible,
+                  child: PlayerSideButton(
+                    icon: Icons.lock_open_rounded,
+                    tooltip: '点击解锁',
+                    onTap: _unlock,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUpNextCard() {
+    final hasNext = _queueIndex < _queue.length - 1;
+    final next = hasNext ? _queue[_queueIndex + 1] : null;
+    return Container(
+      constraints: BoxConstraints(
+        maxWidth: math.min(430, MediaQuery.sizeOf(context).width - 28),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xF216171A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.40),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: kPlayerAccent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              hasNext ? Icons.skip_next_rounded : Icons.replay_rounded,
+              size: 20,
+              color: kPlayerAccent,
+            ),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasNext ? '即将播放 · $_upNextSeconds 秒' : '播放完毕',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    fontSize: 10,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  next?.name ?? _item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (hasNext)
+            TextButton(
+              onPressed: _dismissUpNext,
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white70,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 11.5),
+              ),
+              child: const Text('取消'),
+            ),
+          const SizedBox(width: 4),
+          FilledButton(
+            onPressed: hasNext
+                ? () {
+                    _dismissUpNext();
+                    unawaited(_switchTo(_queueIndex + 1));
+                  }
+                : () {
+                    _dismissUpNext();
+                    _replay();
+                  },
+            style: FilledButton.styleFrom(
+              backgroundColor: kPlayerAccent,
+              foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              minimumSize: const Size(0, 34),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(hasNext ? '下一个' : '重新播放'),
+          ),
         ],
       ),
     );
   }
 
   Future<void> _open({bool refreshStream = false, Duration? startAt}) async {
+    final generation = ++_openGeneration;
     final started = DateTime.now();
     _openStart = started;
     _completionSaved = false;
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
     setState(() {
+      _noticePosition = null;
       _stage = '解析播放地址…';
       _openError = null;
       _resolveMs = null;
@@ -362,22 +1064,24 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     try {
       final source = await ref
           .read(sourceServiceProvider)
-          .sourceFor(widget.request.accountId);
+          .sourceFor(_item.accountId);
+      if (!mounted || generation != _openGeneration) return;
 
-      var resumeAt = startAt ?? widget.request.startAt;
+      var resumeAt = startAt;
       if (resumeAt == null) {
-        final saved = await _progressService.get(widget.request.item.id);
+        final saved = await _progressService.get(_item.id);
         if (saved != null &&
             !saved.completed &&
-            saved.position > const Duration(seconds: 5)) {
+            saved.position > const Duration(seconds: 1)) {
           resumeAt = saved.position;
         }
       }
+      if (!mounted || generation != _openGeneration) return;
 
       final stream = refreshStream
-          ? await source.refresh(widget.request.item)
-          : await source.resolve(widget.request.item);
-      if (!mounted) return;
+          ? await source.refresh(_item)
+          : await source.resolve(_item);
+      if (!mounted || generation != _openGeneration) return;
 
       _resolveMs = DateTime.now().difference(started).inMilliseconds;
       _streamHost = stream.uri.host;
@@ -387,29 +1091,52 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       // Video takes over the audio session; pause music explicitly so both
       // engines never play at the same time.
       await ref.read(playerControllerProvider.notifier).mediaPause();
+      if (!mounted || generation != _openGeneration) return;
 
       final engine = ref.read(videoEngineFactoryProvider)(
         hwdec: _softwareDecode ? 'no' : null,
       );
+      final subscription = engine.state.listen(_onEngineState);
       _engine = engine;
+      _subscription = subscription;
       _surface = engine.buildSurface();
-      _subscription = engine.state.listen(_onEngineState);
       await engine.load(stream, startAt: resumeAt);
-      if (!mounted) {
+      if (!mounted || generation != _openGeneration) {
+        await subscription.cancel();
+        if (identical(_engine, engine)) {
+          _engine = null;
+          _subscription = null;
+          _surface = null;
+        }
         await engine.dispose();
         return;
       }
+      if ((_preferredSpeed - 1).abs() > 0.001) {
+        await engine.setSpeed(_preferredSpeed);
+      }
+      if ((_preferredVolume - 1).abs() > 0.001) {
+        await engine.setVolume(_preferredVolume);
+      }
       await engine.play();
-      if (!mounted) return;
+      if (!mounted || generation != _openGeneration) {
+        await subscription.cancel();
+        if (identical(_engine, engine)) {
+          _engine = null;
+          _subscription = null;
+          _surface = null;
+        }
+        await engine.dispose();
+        return;
+      }
       setState(() => _stage = null);
 
       if (!widget.request.diagnostics &&
           resumeAt != null &&
           resumeAt > const Duration(seconds: 5)) {
-        _showResumeMessage(resumeAt);
+        _showResumeNotice(resumeAt);
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _openGeneration) return;
       setState(() {
         _stage = null;
         _openError = error.toString().replaceFirst('Exception: ', '');
@@ -442,31 +1169,68 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     if (!wasComplete && state.isComplete && !_completionSaved) {
       _completionSaved = true;
       unawaited(_saveProgress(completed: true));
+      _handleCompletion();
     }
     if (state.error != null) {
       _maybeRecover(state);
     }
   }
 
+  Future<void> _togglePlay() async {
+    final engine = _engine;
+    if (engine == null) return;
+    if (_state.isComplete) {
+      _replay();
+      return;
+    }
+    if (_state.playing) {
+      await engine.pause();
+    } else {
+      await engine.play();
+    }
+  }
+
+  void _replay() {
+    _dismissUpNext();
+    _completionSaved = false;
+    final engine = _engine;
+    if (engine == null) return;
+    unawaited(engine.seek(Duration.zero));
+    unawaited(engine.play());
+  }
+
   Future<void> _retry() async {
     final position = _state.position;
-    await _subscription?.cancel();
-    _subscription = null;
-    final oldEngine = _engine;
-    _engine = null;
-    _surface = null;
-    _state = const VideoEngineState();
-    unawaited(oldEngine?.dispose());
+    await _detachEngine();
     if (!mounted) return;
     await _open(
       refreshStream: true,
-      startAt: position > const Duration(seconds: 5) ? position : null,
+      startAt: position > const Duration(seconds: 1) ? position : null,
     );
   }
 
   Future<void> _retryWithSoftwareDecode() {
     _softwareDecode = true;
     return _retry();
+  }
+
+  Future<void> _detachEngine() async {
+    _openGeneration++;
+    await _subscription?.cancel();
+    _subscription = null;
+    final engine = _engine;
+    _engine = null;
+    _surface = null;
+    _state = const VideoEngineState();
+    if (engine != null) {
+      // libmpv does not like a new Player opening while the previous one is
+      // still tearing down, so wait for the full dispose before switching.
+      try {
+        await engine.dispose();
+      } catch (error) {
+        debugPrint('VideoEngine dispose failed: $error');
+      }
+    }
   }
 
   void _maybeRecover(VideoEngineState state) {
@@ -483,17 +1247,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
   Future<void> _recover(Duration position) async {
     try {
-      await _subscription?.cancel();
-      _subscription = null;
-      final oldEngine = _engine;
-      _engine = null;
-      _surface = null;
-      _state = const VideoEngineState();
-      unawaited(oldEngine?.dispose());
+      await _detachEngine();
       if (!mounted) return;
       await _open(
         refreshStream: true,
-        startAt: position > const Duration(seconds: 5) ? position : null,
+        startAt: position > const Duration(seconds: 1) ? position : null,
       );
     } finally {
       _recovering = false;
@@ -514,7 +1272,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
     try {
       await _progressService.save(
-        item: widget.request.item,
+        item: _item,
         position: position,
         duration: _state.duration,
         completed: completed,
@@ -524,23 +1282,401 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     }
   }
 
-  void _showResumeMessage(Duration position) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('已从 ${formatDuration(position)} 继续播放'),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: '从头播放',
-            onPressed: () {
-              _engine?.seek(Duration.zero);
-              unawaited(_saveProgress());
-            },
-          ),
-        ),
+  void _showResumeNotice(Duration position) {
+    _noticeTimer?.cancel();
+    setState(() => _noticePosition = position);
+    _noticeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _noticePosition = null);
+    });
+  }
+
+  void _dismissNotice() {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    if (mounted && _noticePosition != null) {
+      setState(() => _noticePosition = null);
+    }
+  }
+
+  Future<void> _switchTo(int index) async {
+    if (index < 0 || index >= _queue.length) return;
+    if (index == _queueIndex && _engine != null && _openError == null) {
+      return;
+    }
+
+    // Remember where the current video stopped before replacing its engine.
+    await _saveProgress();
+    await _detachEngine();
+    _lastSavedPosition = null;
+    _completionSaved = false;
+    _dragging = false;
+    _upNextTimer?.cancel();
+    _upNextTimer = null;
+    _hudTimer?.cancel();
+    _hudVisible = false;
+
+    if (!mounted) return;
+    setState(() {
+      _queueIndex = index;
+      _item = _queue[index];
+      _openError = null;
+      _showUpNextCard = false;
+      _stage = '准备中…';
+      _controlsVisible = true;
+    });
+    await _open();
+  }
+
+  Future<void> _openPlaylist() async {
+    unawaited(_saveProgress());
+    final entries = await _progressService.all();
+    final progressById = <String, VideoProgressEntry>{
+      for (final entry in entries) entry.id: entry,
+    };
+    if (_state.position > Duration.zero) {
+      progressById[_item.id] = VideoProgressEntry(
+        id: _item.id,
+        accountId: _item.accountId,
+        path: _item.path,
+        title: _item.name,
+        position: _state.position,
+        duration: _state.duration ?? progressById[_item.id]?.duration,
+        completed: _state.isComplete,
+        updatedAt: DateTime.now(),
       );
+    }
+    if (!mounted) return;
+    final selected = await showVideoPlaylist(
+      context: context,
+      items: _queue,
+      currentIndex: _queueIndex,
+      progressById: progressById,
+    );
+    if (selected != null && selected != _queueIndex && mounted) {
+      unawaited(_switchTo(selected));
+    }
+  }
+
+  void _handleCompletion() {
+    final hasNext = _queueIndex < _queue.length - 1;
+    // Nothing to continue with: leave the last frame alone instead of showing
+    // a "播放完毕 / 重新播放" card.
+    if (!hasNext) return;
+    if (_locked) {
+      _upNextTimer?.cancel();
+      _upNextTimer = Timer(const Duration(milliseconds: 800), () {
+        if (mounted) unawaited(_switchTo(_queueIndex + 1));
+      });
+      return;
+    }
+    setState(() {
+      _showUpNextCard = true;
+      _upNextSeconds = 5;
+    });
+    _upNextTimer?.cancel();
+    _upNextTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_upNextSeconds <= 1) {
+        timer.cancel();
+        _upNextTimer = null;
+        setState(() => _showUpNextCard = false);
+        unawaited(_switchTo(_queueIndex + 1));
+        return;
+      }
+      setState(() => _upNextSeconds -= 1);
+    });
+  }
+
+  void _dismissUpNext() {
+    _upNextTimer?.cancel();
+    _upNextTimer = null;
+    if (mounted && _showUpNextCard) {
+      setState(() => _showUpNextCard = false);
+    }
+  }
+
+  void _lock() {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _locked = true;
+      _controlsVisible = false;
+      _showUpNextCard = false;
+      _unlockHintVisible = true;
+    });
+    _unlockHintTimer?.cancel();
+    _unlockHintTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !_locked) return;
+      setState(() => _unlockHintVisible = false);
+    });
+  }
+
+  void _showUnlockHint() {
+    if (!_locked) return;
+    _unlockHintTimer?.cancel();
+    if (!_unlockHintVisible) {
+      setState(() => _unlockHintVisible = true);
+    }
+    _unlockHintTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !_locked) return;
+      setState(() => _unlockHintVisible = false);
+    });
+  }
+
+  void _unlock() {
+    _dismissUpNext();
+    _unlockHintTimer?.cancel();
+    _unlockHintTimer = null;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _locked = false;
+      _unlockHintVisible = false;
+      _controlsVisible = true;
+    });
+  }
+
+  void _setVolume(double value) {
+    final clamped = value.clamp(0.0, 1.0);
+    _preferredVolume = clamped;
+    if (clamped > 0.001) _lastAudibleVolume = clamped;
+    unawaited(_engine?.setVolume(clamped));
+  }
+
+  void _toggleMute() {
+    if (_preferredVolume > 0.001) {
+      _lastAudibleVolume = _preferredVolume;
+      _setVolume(0);
+    } else {
+      _setVolume(_lastAudibleVolume <= 0.001 ? 1 : _lastAudibleVolume);
+    }
+  }
+
+  void _setSpeed(double value) {
+    _preferredSpeed = value.clamp(0.25, 3.0);
+    unawaited(_engine?.setSpeed(_preferredSpeed));
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final next = !_fullscreen;
+    setState(() => _fullscreen = next);
+    if (_isMobilePlatform) {
+      try {
+        if (next) {
+          await SystemChrome.setEnabledSystemUIMode(
+            SystemUiMode.immersiveSticky,
+          );
+          await SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+        } else {
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+          await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+        }
+      } catch (error) {
+        debugPrint('Fullscreen failed: $error');
+      }
+    } else if (_isDesktopPlatform) {
+      try {
+        WindowManager.instance.getCurrent()?.isFullScreen = next;
+      } catch (error) {
+        debugPrint('Fullscreen failed: $error');
+      }
+    }
+  }
+
+  Future<void> _toggleOrientation() async {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final nextLandscape = !landscape;
+    try {
+      if (nextLandscape) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+      } else {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+        ]);
+      }
+    } catch (error) {
+      debugPrint('Orientation failed: $error');
+    }
+  }
+
+  Future<void> _readBrightness() async {
+    try {
+      final value = await ScreenBrightness.instance.application;
+      if (value >= 0 && mounted) {
+        setState(() => _brightness = value.clamp(0.05, 1.0));
+      }
+    } catch (_) {
+      // Some platforms cannot report app brightness; keep the fallback.
+    }
+  }
+
+  Future<void> _applyBrightness(double value) async {
+    try {
+      await ScreenBrightness.instance.setApplicationScreenBrightness(value);
+    } catch (_) {
+      // Brightness is best-effort.
+    }
+  }
+
+  Future<void> _restorePlayerChrome() async {
+    if (_isMobilePlatform) {
+      try {
+        await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      } catch (_) {}
+      try {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      } catch (_) {}
+      if (_brightnessChanged) {
+        try {
+          await ScreenBrightness.instance.resetApplicationScreenBrightness();
+        } catch (_) {}
+      }
+    }
+    if (_isDesktopPlatform && _fullscreen) {
+      try {
+        WindowManager.instance.getCurrent()?.isFullScreen = false;
+      } catch (_) {}
+    }
+  }
+
+  void _handlePanStart(DragStartDetails details) {
+    if (_locked) return;
+    _panMode = null;
+    _panStart = details.localPosition;
+    _panStartPosition = _state.position;
+    _panStartVolume = _preferredVolume;
+    _panStartBrightness = _brightness;
+    _hudTimer?.cancel();
+  }
+
+  void _handlePanUpdate(DragUpdateDetails details) {
+    if (_locked) return;
+    final size = MediaQuery.sizeOf(context);
+    final delta = details.localPosition - _panStart;
+    var mode = _panMode;
+    if (mode == null) {
+      if (delta.distance < 16) return;
+      if (delta.dx.abs() > delta.dy.abs()) {
+        mode = _PanMode.seek;
+      } else {
+        mode = _panStart.dx < size.width / 2
+            ? _PanMode.brightness
+            : _PanMode.volume;
+      }
+      _panMode = mode;
+      if (mode == _PanMode.seek) {
+        setState(() => _dragging = true);
+      }
+    }
+    final vertical =
+        (_panStart.dy - details.localPosition.dy) / (size.height * 0.6);
+
+    switch (mode) {
+      case _PanMode.seek:
+        final duration = _state.duration;
+        final maxMs = duration?.inMilliseconds ?? 0;
+        var targetMs =
+            _panStartPosition.inMilliseconds +
+            (delta.dx / size.width * 120000).round();
+        if (maxMs > 0) {
+          targetMs = targetMs.clamp(0, maxMs);
+        }
+        if (targetMs < 0) targetMs = 0;
+        final target = Duration(milliseconds: targetMs);
+        setState(() => _dragPosition = target);
+        final diff = target - _panStartPosition;
+        _showHud(
+          icon: diff.isNegative
+              ? Icons.fast_rewind_rounded
+              : Icons.fast_forward_rounded,
+          title: formatDuration(target),
+          detail: '${diff.isNegative ? '-' : '+'}${formatDuration(diff.abs())}',
+          progress: maxMs <= 0 ? 0 : targetMs / maxMs,
+          keep: true,
+        );
+      case _PanMode.brightness:
+        final value = (_panStartBrightness + vertical).clamp(0.05, 1.0);
+        _brightness = value;
+        _brightnessChanged = true;
+        unawaited(_applyBrightness(value));
+        _showHud(
+          icon: Icons.brightness_6_rounded,
+          title: '亮度',
+          detail: '${(value * 100).round()}%',
+          progress: value,
+        );
+      case _PanMode.volume:
+        final value = (_panStartVolume + vertical).clamp(0.0, 1.0);
+        _setVolume(value);
+        _showHud(
+          icon: value <= 0.001
+              ? Icons.volume_off_rounded
+              : Icons.volume_up_rounded,
+          title: '音量',
+          detail: '${(value * 100).round()}%',
+          progress: value,
+        );
+    }
+  }
+
+  void _handlePanEnd(DragEndDetails details) {
+    final mode = _panMode;
+    _panMode = null;
+    if (mode == _PanMode.seek) {
+      final engine = _engine;
+      if (engine != null) {
+        unawaited(engine.seek(_dragPosition));
+      }
+      setState(() => _dragging = false);
+    }
+    _hideHudSoon();
+  }
+
+  void _handlePanCancel() {
+    _panMode = null;
+    if (_dragging) {
+      setState(() => _dragging = false);
+    }
+    _hideHudSoon();
+  }
+
+  void _showHud({
+    required IconData icon,
+    required String title,
+    required String detail,
+    required double progress,
+    bool keep = false,
+  }) {
+    _hudTimer?.cancel();
+    setState(() {
+      _hudVisible = true;
+      _hudIcon = icon;
+      _hudTitle = title;
+      _hudDetail = detail;
+      _hudProgress = progress.clamp(0.0, 1.0);
+    });
+    if (!keep) {
+      _hudTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _hudVisible = false);
+      });
+    }
+  }
+
+  void _hideHudSoon() {
+    _hudTimer?.cancel();
+    _hudTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _hudVisible = false);
+    });
   }
 
   Future<void> _configureAudioSession({required bool video}) async {
@@ -584,6 +1720,75 @@ class _ControlsOpacity extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       child: IgnorePointer(ignoring: !visible, child: child),
+    );
+  }
+}
+
+class _GestureHud extends StatelessWidget {
+  const _GestureHud({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.progress,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 218,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.70),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: Colors.white),
+              const SizedBox(width: 9),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  detail,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.62),
+                    fontSize: 11.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 3,
+              backgroundColor: Colors.white.withValues(alpha: 0.20),
+              color: kPlayerAccent,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -686,251 +1891,9 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-class _SeekRow extends StatelessWidget {
-  const _SeekRow({
-    required this.state,
-    required this.dragging,
-    required this.dragPosition,
-    required this.onChanged,
-    required this.onSeek,
-  });
-
-  final VideoEngineState state;
-  final bool dragging;
-  final Duration dragPosition;
-  final ValueChanged<Duration> onChanged;
-  final ValueChanged<Duration> onSeek;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = state.duration;
-    final max = duration?.inMilliseconds.toDouble() ?? 0;
-    final current = dragging ? dragPosition : state.position;
-    final value = max <= 0
-        ? 0.0
-        : current.inMilliseconds.clamp(0, max.toInt()).toDouble();
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 54,
-          child: Text(
-            formatDuration(current),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 10.5,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        Expanded(
-          child: Slider(
-            value: value,
-            max: max <= 0 ? 1 : max,
-            onChanged: max <= 0
-                ? null
-                : (next) => onChanged(Duration(milliseconds: next.round())),
-            onChangeEnd: max <= 0
-                ? null
-                : (next) => onSeek(Duration(milliseconds: next.round())),
-          ),
-        ),
-        SizedBox(
-          width: 54,
-          child: Text(
-            formatDuration(duration),
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 10.5,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SpeedMenu extends StatelessWidget {
-  const _SpeedMenu({required this.state, required this.onSelected});
-
-  final VideoEngineState state;
-  final ValueChanged<double> onSelected;
-
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<double>(
-      tooltip: '倍速',
-      color: Colors.black.withValues(alpha: 0.92),
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        for (final speed in _speeds)
-          PopupMenuItem(
-            value: speed,
-            child: Text(
-              '${speed}x',
-              style: TextStyle(
-                color: speed == state.speed
-                    ? Colors.orangeAccent
-                    : Colors.white,
-                fontSize: 13,
-              ),
-            ),
-          ),
-      ],
-      child: _ControlChip(label: '倍速', value: '${state.speed}x'),
-    );
-  }
-}
-
-class _AudioMenu extends StatelessWidget {
-  const _AudioMenu({required this.state, required this.onSelected});
-
-  final VideoEngineState state;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '音轨',
-      enabled: state.audioTracks.isNotEmpty,
-      color: Colors.black.withValues(alpha: 0.92),
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        for (final track in state.audioTracks)
-          PopupMenuItem(
-            value: track.id,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    track.label,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-                if (track.id == state.audioTrack?.id)
-                  const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: Colors.orangeAccent,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: _ControlChip(label: '音轨', value: state.audioTrack?.label ?? '--'),
-    );
-  }
-}
-
-class _SubtitleMenu extends StatelessWidget {
-  const _SubtitleMenu({required this.state, required this.onSelected});
-
-  final VideoEngineState state;
-  final ValueChanged<String?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '字幕',
-      color: Colors.black.withValues(alpha: 0.92),
-      onSelected: (id) => onSelected(id == 'no' ? null : id),
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          value: 'no',
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  '关闭',
-                  style: TextStyle(color: Colors.white, fontSize: 13),
-                ),
-              ),
-              if (state.subtitleTrack?.id == 'no')
-                const Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: Colors.orangeAccent,
-                ),
-            ],
-          ),
-        ),
-        for (final track in state.subtitleTracks)
-          PopupMenuItem(
-            value: track.id,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    track.label,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-                if (track.id == state.subtitleTrack?.id)
-                  const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: Colors.orangeAccent,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: _ControlChip(
-        label: '字幕',
-        value: state.subtitleTrack?.label ?? '关闭',
-      ),
-    );
-  }
-}
-
-class _ControlChip extends StatelessWidget {
-  const _ControlChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(left: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
-              fontSize: 9.5,
-            ),
-          ),
-          const SizedBox(width: 5),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 84),
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 11),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DiagnosticsPanel extends StatelessWidget {
   const _DiagnosticsPanel({
-    required this.request,
+    required this.itemName,
     required this.state,
     required this.stage,
     required this.streamHost,
@@ -942,7 +1905,7 @@ class _DiagnosticsPanel extends StatelessWidget {
     required this.onClose,
   });
 
-  final VideoPlayRequest request;
+  final String itemName;
   final VideoEngineState state;
   final String? stage;
   final String? streamHost;
@@ -1001,7 +1964,7 @@ class _DiagnosticsPanel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _diag('文件', request.item.name),
+                  _diag('文件', itemName),
                   _diag('阶段', stage ?? state.processingState.name),
                   _diag('源 host', streamHost ?? '--'),
                   _diag('鉴权头', hasHeaders ? '已注入' : '无'),

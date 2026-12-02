@@ -43,6 +43,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const <VideoProgressEntry>[])
             .where((entry) => sourceIds.contains(entry.accountId))
             .toList();
+    final continueWatchingQueue = [
+      for (final entry in continueWatching) entry.toMediaItem(),
+    ];
     final player = ref.watch(playerControllerProvider);
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
     final controller = ref.read(playerControllerProvider.notifier);
@@ -235,6 +238,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         accountId: progress.accountId,
                                         item: progress.toMediaItem(),
                                         startAt: progress.position,
+                                        playlist: continueWatchingQueue,
+                                        playlistIndex: index,
                                       ),
                                     ),
                                   );
