@@ -30,32 +30,51 @@ void main() {
 
   group('pickAsset', () {
     final assets = [
+      UpdateAsset(name: 'MyMedia-0.2.0-android-arm64.apk', url: _placeholder),
+      UpdateAsset(name: 'MyMedia-0.2.0-android-armv7.apk', url: _placeholder),
+      UpdateAsset(name: 'MyMedia-0.2.0-android-x86_64.apk', url: _placeholder),
+      UpdateAsset(name: 'MyMedia-0.2.0-macos-universal.dmg', url: _placeholder),
       UpdateAsset(
-        name: 'MyMedia-0.2.0-android-arm64-v8a.apk',
+        name: 'MyMedia-0.2.0-windows-x64-setup.exe',
         url: _placeholder,
       ),
-      UpdateAsset(
-        name: 'MyMedia-0.2.0-android-universal.apk',
-        url: _placeholder,
-      ),
-      UpdateAsset(name: 'MyMedia-0.2.0-macos.dmg', url: _placeholder),
-      UpdateAsset(name: 'MyMedia-0.2.0-windows-setup.exe', url: _placeholder),
       UpdateAsset(name: 'MyMedia-0.2.0-linux-x86_64.tar.gz', url: _placeholder),
     ];
 
-    test('prefers the universal Android APK', () {
-      final asset = pickAsset(assets, UpdatePlatform.android);
-      expect(asset?.name, 'MyMedia-0.2.0-android-universal.apk');
+    test('picks the Android APK matching the running ABI', () {
+      expect(
+        pickAsset(assets, UpdatePlatform.android, androidAbi: 'arm64')?.name,
+        'MyMedia-0.2.0-android-arm64.apk',
+      );
+      expect(
+        pickAsset(assets, UpdatePlatform.android, androidAbi: 'armv7')?.name,
+        'MyMedia-0.2.0-android-armv7.apk',
+      );
+      expect(
+        pickAsset(assets, UpdatePlatform.android, androidAbi: 'x86_64')?.name,
+        'MyMedia-0.2.0-android-x86_64.apk',
+      );
+    });
+
+    test('does not fall back to another ABI', () {
+      expect(
+        pickAsset(assets, UpdatePlatform.android, androidAbi: 'x86'),
+        isNull,
+      );
+      expect(
+        pickAsset(assets, UpdatePlatform.android, androidAbi: 'arm64-v8a'),
+        isNull,
+      );
     });
 
     test('matches desktop installers', () {
       expect(
         pickAsset(assets, UpdatePlatform.macos)?.name,
-        'MyMedia-0.2.0-macos.dmg',
+        'MyMedia-0.2.0-macos-universal.dmg',
       );
       expect(
         pickAsset(assets, UpdatePlatform.windows)?.name,
-        'MyMedia-0.2.0-windows-setup.exe',
+        'MyMedia-0.2.0-windows-x64-setup.exe',
       );
       expect(
         pickAsset(assets, UpdatePlatform.linux)?.name,
@@ -65,6 +84,7 @@ void main() {
 
     test('returns null when no asset matches', () {
       expect(pickAsset(const [], UpdatePlatform.android), isNull);
+      expect(pickAsset(assets, UpdatePlatform.android), isNull);
       expect(pickAsset(assets, UpdatePlatform.unsupported), isNull);
     });
   });

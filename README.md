@@ -6,10 +6,12 @@
 
 从 [GitHub Releases](https://github.com/ALosee/MyMedia/releases) 下载各平台安装包：
 
-- Android：`MyMedia-<version>-android-universal.apk`
-- macOS（Apple Silicon）：`MyMedia-<version>-macos.dmg`
-- Windows x64：`MyMedia-<version>-windows-setup.exe`
-- Linux x64：`MyMedia-<version>-linux-x86_64.tar.gz`
+- Android：`android-arm64.apk`（绝大多数手机）、`android-armv7.apk`（旧 32 位设备）、`android-x86_64.apk`（模拟器）
+- macOS：`macos-universal.dmg`（Intel / Apple Silicon）
+- Windows x64：`windows-x64-setup.exe`
+- Linux x64：`linux-x86_64.tar.gz`
+
+Android 按 CPU 架构分包，不再提供 universal APK；不确定时选 `arm64`。应用内更新会自动选择与当前设备匹配的安装包。
 
 安装后可在 **设置 → 关于 → 检查更新** 中检查、下载并打开新版本安装包。
 

@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -27,6 +28,20 @@ UpdatePlatform get currentUpdatePlatform {
   if (Platform.isWindows) return UpdatePlatform.windows;
   if (Platform.isLinux) return UpdatePlatform.linux;
   return UpdatePlatform.unsupported;
+}
+
+/// ABI suffix used in Android release asset names, e.g. `android-arm64.apk`.
+/// Release builds publish one APK per ABI, so the updater must pick the one
+/// matching the running app.
+String? get currentAndroidAbiName {
+  if (!Platform.isAndroid) return null;
+  return switch (Abi.current()) {
+    Abi.androidArm64 => 'arm64',
+    Abi.androidArm => 'armv7',
+    Abi.androidX64 => 'x86_64',
+    Abi.androidIA32 => 'x86',
+    _ => null,
+  };
 }
 
 class UpdateException implements Exception {
@@ -136,7 +151,11 @@ class UpdateService {
         data['html_url'] as String? ?? '$githubRepoUrl/releases',
       ),
       publishedAt: DateTime.tryParse(data['published_at'] as String? ?? ''),
-      asset: pickAsset(assets, currentUpdatePlatform),
+      asset: pickAsset(
+        assets,
+        currentUpdatePlatform,
+        androidAbi: currentAndroidAbiName,
+      ),
     );
   }
 
@@ -248,13 +267,21 @@ List<int> _versionParts(String version) {
   ];
 }
 
-/// Picks the installer asset for [platform]. Android prefers a universal APK
-/// when both universal and ABI-specific packages are published.
-UpdateAsset? pickAsset(List<UpdateAsset> assets, UpdatePlatform platform) {
+/// Picks the installer asset for [platform]. Android releases publish one APK
+/// per ABI (`...-android-arm64.apk`, `...-android-armv7.apk`, ...); the caller
+/// passes the running app's ABI so the correct package is chosen.
+UpdateAsset? pickAsset(
+  List<UpdateAsset> assets,
+  UpdatePlatform platform, {
+  String? androidAbi,
+}) {
+  final abi = androidAbi?.toLowerCase().trim();
+
   bool matches(String name) {
     final lower = name.toLowerCase();
     return switch (platform) {
-      UpdatePlatform.android => lower.endsWith('.apk'),
+      UpdatePlatform.android =>
+        abi != null && abi.isNotEmpty && lower.endsWith('-android-$abi.apk'),
       UpdatePlatform.macos => lower.endsWith('.dmg'),
       UpdatePlatform.windows => lower.endsWith('.exe'),
       UpdatePlatform.linux =>
@@ -265,14 +292,8 @@ UpdateAsset? pickAsset(List<UpdateAsset> assets, UpdatePlatform platform) {
     };
   }
 
-  final candidates = assets
-      .where((asset) => asset.name.isNotEmpty && matches(asset.name))
-      .toList();
-  if (candidates.isEmpty) return null;
-  if (platform == UpdatePlatform.android) {
-    for (final asset in candidates) {
-      if (asset.name.toLowerCase().contains('universal')) return asset;
-    }
+  for (final asset in assets) {
+    if (asset.name.isNotEmpty && matches(asset.name)) return asset;
   }
-  return candidates.first;
+  return null;
 }
