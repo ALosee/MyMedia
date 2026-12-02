@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/app_database.dart';
 import '../data/library_service.dart';
@@ -6,6 +7,7 @@ import '../data/lyrics_service.dart';
 import '../data/metadata_service.dart';
 import '../data/secure_token_store.dart';
 import '../data/source_service.dart';
+import '../data/update_service.dart';
 import '../data/video_library_service.dart';
 import '../data/video_metadata_service.dart';
 import '../data/video_progress_service.dart';
@@ -28,6 +30,14 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 
 final secureTokenStoreProvider = Provider<SecureTokenStore>((ref) {
   return SecureTokenStore();
+});
+
+final updateServiceProvider = Provider<UpdateService>((ref) {
+  return UpdateService();
+});
+
+final packageInfoProvider = FutureProvider<PackageInfo>((ref) {
+  return PackageInfo.fromPlatform();
 });
 
 final tmdbTokenProvider = FutureProvider<String?>((ref) {

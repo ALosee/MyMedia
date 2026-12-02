@@ -2,10 +2,22 @@
 
 个人跨端媒体播放器：音乐优先，先接 OpenList，后续再做视频播放与更多网盘。
 
+## 下载
+
+从 [GitHub Releases](https://github.com/ALosee/MyMedia/releases) 下载各平台安装包：
+
+- Android：`MyMedia-<version>-android-universal.apk`
+- macOS（Apple Silicon）：`MyMedia-<version>-macos.dmg`
+- Windows x64：`MyMedia-<version>-windows-setup.exe`
+- Linux x64：`MyMedia-<version>-linux-x86_64.tar.gz`
+
+安装后可在 **设置 → 关于 → 检查更新** 中检查、下载并打开新版本安装包。
+
 ## 文档
 
 - [长期技术方案 v0.1](docs/MyMedia-技术方案-v0.1.md)
 - [音乐优先 MVP 执行方案 v0.2](docs/MyMedia-音乐优先-MVP-v0.2.md)
+- [发布与自动更新](docs/发布与自动更新.md)
 
 ## M0 代码
 

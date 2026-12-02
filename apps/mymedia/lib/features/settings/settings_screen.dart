@@ -1,17 +1,15 @@
-import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
-import '../../domain/media.dart';
-import '../../domain/source_config.dart';
-import '../../domain/track.dart';
+import '../../core/formatters.dart';
+import '../../data/update_service.dart';
 import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import '../player/player_controller.dart';
 import 'theme_controller.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -25,19 +23,8 @@ class SettingsScreen extends ConsumerWidget {
     final glassMode =
         ref.watch(glassModeControllerProvider).value ??
         LiquidGlassMode.standard;
-    final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
-    final sources = ref.watch(sourcesProvider).value ?? const <SourceConfig>[];
     final tmdbToken = ref.watch(tmdbTokenProvider);
     final tmdbConfigured = (tmdbToken.value ?? '').trim().isNotEmpty;
-    final player = ref.watch(playerControllerProvider);
-    final openListCount = sources
-        .where((source) => source.kind == SourceKind.openList)
-        .length;
-    final platform = _platformName();
-    final backgroundReady =
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
 
     return PageContainer(
       maxWidth: 1000,
@@ -87,36 +74,6 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 26),
-          const SectionHeader(title: '播放'),
-          _SettingsCard(
-            child: Column(
-              children: [
-                _InfoTile(
-                  icon: Icons.graphic_eq_rounded,
-                  title: '音频引擎',
-                  subtitle: _engineDescription(),
-                ),
-                const Divider(height: 1),
-                _InfoTile(
-                  icon: Icons.play_circle_outline_rounded,
-                  title: '当前播放',
-                  subtitle: player.currentTrack == null
-                      ? '等待播放'
-                      : '${player.currentTrack!.displayTitle} · ${player.currentTrack!.displayArtist}',
-                ),
-                const Divider(height: 1),
-                _InfoTile(
-                  icon: Icons.headphones_rounded,
-                  title: '后台媒体控制',
-                  subtitle: backgroundReady
-                      ? _backgroundControlDescription()
-                      : '桌面端 MPRIS / SMTC 待 M1 接入',
-                  ok: backgroundReady,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
           const SectionHeader(title: '视频'),
           _SettingsCard(
             child: _InfoTile(
@@ -133,128 +90,308 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 26),
-          const SectionHeader(title: '曲库'),
-          _SettingsCard(
-            child: Column(
-              children: [
-                _InfoTile(
-                  icon: Icons.music_note_rounded,
-                  title: '曲目',
-                  subtitle: '${tracks.length} 首 · drift / SQLite',
-                ),
-                const Divider(height: 1),
-                _InfoTile(
-                  icon: Icons.cloud_queue_rounded,
-                  title: '媒体源',
-                  subtitle: '${sources.length} 个 · OpenList $openListCount 个',
-                  onTap: () => context.go('/sources'),
-                ),
-                const Divider(height: 1),
-                const _InfoTile(
-                  icon: Icons.tune_rounded,
-                  title: '元数据',
-                  subtitle: '首次播放时自动读取标题、封面与时长',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
-          const SectionHeader(title: 'M0 验证状态'),
-          SurfaceCard(
-            child: Column(
-              children: [
-                _StatusRow(title: '四端工程', subtitle: platform, ok: true),
-                const SizedBox(height: 14),
-                _StatusRow(
-                  title: '本地曲库',
-                  subtitle: '${tracks.length} 首 · SQLite 索引',
-                  ok: tracks.isNotEmpty,
-                ),
-                const SizedBox(height: 14),
-                _StatusRow(
-                  title: 'OpenList 源',
-                  subtitle: openListCount == 0
-                      ? '未配置，去媒体源页添加'
-                      : '$openListCount 个已配置',
-                  ok: openListCount > 0,
-                ),
-                const SizedBox(height: 14),
-                _StatusRow(
-                  title: '音频播放',
-                  subtitle: player.hasTrack
-                      ? '已加载 ${player.currentTrack!.displayTitle}'
-                      : '等待播放',
-                  ok: player.hasTrack,
-                ),
-                const SizedBox(height: 14),
-                _StatusRow(
-                  title: '元数据解析',
-                  subtitle: 'MP3 / FLAC / OGG / Opus · HTTP Range',
-                  ok: true,
-                ),
-                const SizedBox(height: 14),
-                _StatusRow(
-                  title: '后台会话',
-                  subtitle: backgroundReady
-                      ? 'Android / macOS 已接入'
-                      : 'Windows / Linux 待 M1',
-                  ok: backgroundReady,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
           const SectionHeader(title: '关于'),
-          _SettingsCard(
-            child: Column(
-              children: [
-                _InfoTile(
-                  icon: Icons.album_rounded,
-                  title: 'MyMedia',
-                  subtitle: 'M0 骨架 · 音乐优先 · 只接 OpenList',
-                ),
-                const Divider(height: 1),
-                _InfoTile(
-                  icon: Icons.description_outlined,
-                  title: '执行方案',
-                  subtitle: 'docs/MyMedia-音乐优先-MVP-v0.2.md',
-                ),
-              ],
-            ),
-          ),
+          _SettingsCard(child: const _AboutSection()),
         ],
       ),
     );
   }
+}
 
-  String _platformName() {
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android => 'Android',
-      TargetPlatform.macOS => 'macOS',
-      TargetPlatform.windows => 'Windows',
-      TargetPlatform.linux => 'Linux',
-      TargetPlatform.iOS => 'iOS',
-      TargetPlatform.fuchsia => 'Fuchsia',
-    };
+class _AboutSection extends ConsumerWidget {
+  const _AboutSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = ref.watch(packageInfoProvider).value?.version;
+    final displayVersion = version ?? '0.1.0';
+    return Column(
+      children: [
+        _InfoTile(
+          icon: Icons.album_rounded,
+          title: 'MyMedia',
+          subtitle: '版本 v$displayVersion · 音乐优先的跨端媒体播放器',
+        ),
+        const Divider(height: 1),
+        _UpdateTile(currentVersion: displayVersion),
+        const Divider(height: 1),
+        _InfoTile(
+          icon: Icons.code_rounded,
+          title: 'GitHub 仓库',
+          subtitle: githubRepoUrl.replaceFirst('https://', ''),
+          onTap: () => _openUrl(context, githubRepoUrl),
+        ),
+      ],
+    );
+  }
+}
+
+class _UpdateTile extends ConsumerStatefulWidget {
+  const _UpdateTile({required this.currentVersion});
+
+  final String currentVersion;
+
+  @override
+  ConsumerState<_UpdateTile> createState() => _UpdateTileState();
+}
+
+class _UpdateTileState extends ConsumerState<_UpdateTile> {
+  bool _checking = false;
+
+  Future<void> _check() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final service = ref.read(updateServiceProvider);
+    try {
+      final update = await service.checkForUpdate(
+        currentVersion: widget.currentVersion,
+      );
+      if (!mounted) return;
+      setState(() => _checking = false);
+      if (update == null) {
+        _showMessage('已是最新版本 v${widget.currentVersion}');
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _UpdateDialog(
+          update: update,
+          currentVersion: widget.currentVersion,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _checking = false);
+      _showMessage(
+        error is UpdateException ? error.message : '检查更新失败，请稍后再试',
+        action: SnackBarAction(
+          label: '打开发布页',
+          onPressed: () => _openUrl(context, '$githubRepoUrl/releases'),
+        ),
+      );
+    }
   }
 
-  String _backgroundControlDescription() {
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android => '通知栏 / 锁屏媒体控制已启用',
-      TargetPlatform.iOS => '锁屏 / 控制中心媒体控制已启用',
-      TargetPlatform.macOS => 'Now Playing 媒体控制已启用',
-      _ => '后台媒体控制已启用',
-    };
+  void _showMessage(String message, {SnackBarAction? action}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), action: action));
   }
 
-  String _engineDescription() {
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android => 'just_audio · ExoPlayer',
-      TargetPlatform.macOS => 'just_audio · AVPlayer',
-      TargetPlatform.windows => 'just_audio · media_kit / libmpv',
-      TargetPlatform.linux => 'just_audio · media_kit / libmpv',
-      _ => 'just_audio',
-    };
+  @override
+  Widget build(BuildContext context) {
+    return _InfoTile(
+      icon: Icons.system_update_rounded,
+      title: '检查更新',
+      subtitle: _checking
+          ? '正在检查 GitHub 上的新版本…'
+          : '当前版本 v${widget.currentVersion} · 从 GitHub Releases 更新',
+      onTap: _checking ? null : _check,
+      trailing: _checking
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : null,
+    );
+  }
+}
+
+class _UpdateDialog extends ConsumerStatefulWidget {
+  const _UpdateDialog({required this.update, required this.currentVersion});
+
+  final UpdateInfo update;
+  final String currentVersion;
+
+  @override
+  ConsumerState<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends ConsumerState<_UpdateDialog> {
+  bool _downloading = false;
+  double? _progress;
+  String? _error;
+  CancelToken? _cancelToken;
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _downloadAndInstall() async {
+    final asset = widget.update.asset;
+    if (asset == null) {
+      await _openUrl(context, widget.update.releasePage.toString());
+      return;
+    }
+
+    final cancelToken = CancelToken();
+    setState(() {
+      _downloading = true;
+      _error = null;
+      _progress = 0;
+      _cancelToken = cancelToken;
+    });
+
+    try {
+      final service = ref.read(updateServiceProvider);
+      final path = await service.download(
+        widget.update,
+        cancelToken: cancelToken,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _progress = total > 0
+                ? (received / total).clamp(0.0, 1.0).toDouble()
+                : null;
+          });
+        },
+      );
+      if (!mounted) return;
+      final opened = await service.openInstaller(path);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text(opened ? '安装包已打开，请按系统提示完成安装' : '安装包已下载到 $path')),
+      );
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) {
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _error = '下载失败，请检查网络后重试';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _error = error is UpdateException ? error.message : '下载失败，请稍后再试';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final update = widget.update;
+    final asset = update.asset;
+
+    return GlassDialog(
+      title: '发现新版本 ${update.tagName}',
+      actions: _actions(context),
+      child: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '当前版本 v${widget.currentVersion} · 最新版本 v${update.version}',
+              style: TextStyle(fontSize: 12, color: colors.muted),
+            ),
+            if (asset != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '安装包 ${asset.name} · ${formatBytes(asset.size)}',
+                style: TextStyle(fontSize: 11, color: colors.muted),
+              ),
+            ],
+            if (update.notes.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    update.notes,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.55,
+                      color: colors.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (_downloading) ...[
+              const SizedBox(height: 16),
+              LinearProgressIndicator(value: _progress),
+              const SizedBox(height: 8),
+              Text(
+                _progress == null
+                    ? '正在下载…'
+                    : '正在下载 ${(_progress! * 100).toStringAsFixed(0)}%',
+                style: TextStyle(fontSize: 11, color: colors.muted),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(fontSize: 11.5, color: colors.danger),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _actions(BuildContext context) {
+    if (_downloading) {
+      return [
+        TextButton(
+          onPressed: () => _cancelToken?.cancel(),
+          child: const Text('取消下载'),
+        ),
+      ];
+    }
+    if (_error != null) {
+      return [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+        FilledButton(onPressed: _downloadAndInstall, child: const Text('重试')),
+      ];
+    }
+    return [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('稍后'),
+      ),
+      FilledButton(
+        onPressed: _downloadAndInstall,
+        child: Text(widget.update.asset == null ? '打开发布页' : '下载并安装'),
+      ),
+    ];
+  }
+}
+
+Future<void> _openUrl(BuildContext context, String url) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (_) {
+    opened = false;
+  }
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('无法打开链接：$url')));
   }
 }
 
@@ -752,15 +889,15 @@ class _InfoTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    this.ok,
     this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final bool? ok;
   final VoidCallback? onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -785,68 +922,15 @@ class _InfoTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 11.5, color: colors.muted),
       ),
-      trailing: ok == null
-          ? (onTap == null
-                ? null
-                : Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colors.muted,
-                  ))
-          : StatusChip(
-              label: ok! ? '就绪' : '待接入',
-              color: ok! ? colors.success : colors.muted,
-            ),
-    );
-  }
-}
-
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.title,
-    required this.subtitle,
-    required this.ok,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool ok;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final color = ok ? colors.success : colors.muted;
-    return Row(
-      children: [
-        Icon(
-          ok
-              ? Icons.check_circle_rounded
-              : Icons.radio_button_unchecked_rounded,
-          color: color,
-          size: 17,
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: colors.muted),
-              ),
-            ],
-          ),
-        ),
-      ],
+      trailing:
+          trailing ??
+          (onTap == null
+              ? null
+              : Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.muted,
+                )),
     );
   }
 }

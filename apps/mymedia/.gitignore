@@ -44,5 +44,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Android release signing (kept out of the repository; CI uses secrets)
+/android/key.properties
+*.jks
+*.keystore
+
 # Widget Preview related
 .widget_preview/
