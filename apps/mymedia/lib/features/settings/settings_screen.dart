@@ -105,7 +105,7 @@ class _AboutSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final version = ref.watch(packageInfoProvider).value?.version;
-    final displayVersion = version ?? '0.1.0';
+    final displayVersion = version ?? '0.2.0';
     return Column(
       children: [
         _InfoTile(
