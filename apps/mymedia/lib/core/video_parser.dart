@@ -29,21 +29,66 @@ class VideoNameParser {
   static final RegExp _seasonEpisode = RegExp(
     r'[sS](\d{1,2})[\s._-]*[eE](\d{1,3})',
   );
+  // "SE01.01" / "S01.02" / "S01-02": season and episode separated only by a
+  // delimiter. Common in Chinese scene releases. The lookahead keeps quality
+  // tokens such as "720p" from being read as an episode number.
+  static final RegExp _compactSeasonEpisode = RegExp(
+    r'(?<![A-Za-z0-9])[sS][eE]?(\d{1,2})[\s._-]+(\d{1,3})(?![0-9pPiI])',
+  );
   static final RegExp _xEpisode = RegExp(r'\b(\d{1,2})x(\d{1,3})\b');
   static final RegExp _chineseEpisode = RegExp(r'第\s*(\d{1,3})\s*[集话]');
-  static final RegExp _chineseSeason = RegExp(r'第\s*(\d{1,2})\s*季');
+  static final RegExp _chineseSeason = RegExp(
+    r'第\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*季',
+  );
   static final RegExp _year = RegExp(r'(?<!\d)((?:19|20)\d{2})(?!\d)');
-  static final RegExp _leadingEpisode = RegExp(r'^(\d{1,3})[\s._-]+');
-  static final RegExp _seasonFolder = RegExp(
-    r'^(?:season[\s._-]*\d{1,2}|s\d{1,2}|第\s*\d{1,2}\s*季)$',
+  static final RegExp _leadingEpisode = RegExp(r'^(\d{1,3})(?:[\s._-]+|$)');
+  static final RegExp _leadingEpisodeE = RegExp(
+    r'^[eE][pP]?(\d{1,3})(?:[\s._-]+|$)',
+  );
+
+  static final RegExp _seasonOnlyFolder = RegExp(
+    r'^(?:season[\s._-]*(\d{1,2})|[sS][\s._-]*(\d{1,2})|'
+    r'第\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*季)$',
+    caseSensitive: false,
+  );
+  static final RegExp _chineseSeasonFolder = RegExp(
+    r'^(.+?)\s*第\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*季$',
+  );
+  static final RegExp _taggedSeasonFolder = RegExp(
+    r'^(.+?)([\s._-]+)?(?:season[\s._-]*(\d{1,2})|[sS](\d{1,2}))$',
+    caseSensitive: false,
+  );
+  static final RegExp _numberedShowFolder = RegExp(r'^(.+?)(\s*)(\d{1,2})$');
+
+  static final RegExp _urls = RegExp(
+    r'(?:https?://|www\.)\S+',
+    caseSensitive: false,
+  );
+  static final RegExp _resolutionTags = RegExp(
+    r'(?<![A-Za-z0-9])(?:(?:bd|hd|fhd|uhd|fullhd)[\s._-]*)?'
+    r'(?:2160[pi]|1080[pi]|720p|576p|480p|4k)(?![A-Za-z0-9])',
     caseSensitive: false,
   );
   static final RegExp _releaseTags = RegExp(
-    r'\b(?:2160p|1080p|720p|480p|4k|uhd|bluray|blu-ray|webrip|web-dl|webdl|'
-    r'hdtv|hdrip|remux|hdr10?|dolby|vision|atmos|truehd|dts(?:-hd)?|aac|'
+    r'\b(?:bluray|blu-ray|bdrip|brrip|webrip|web-dl|webdl|hdtv|hdrip|dvdrip|'
+    r'remux|hdr10?|hdr|dolby|vision|atmos|truehd|dts(?:-hd)?|aac|'
     r'ac3|eac3|flac|x264|x265|h264|h265|hevc|avc|10bit|8bit|proper|repack|'
-    r'extended|uncut|dubbed|subbed|multi|5[._]1|7[._]1|2[._]0)\b',
+    r'extended|uncut|dubbed|subbed|multi|5[._]1|7[._]1|2[._]0|'
+    r'chs&eng|chs&cht|cht&eng|chs|cht|eng|gb&big5|big5)\b',
     caseSensitive: false,
+  );
+  static final RegExp _sourceTags = RegExp(
+    r'\b(?:AMZN|NF|DSNP|ATVP|HMAX|PCOK|HULU)\b',
+  );
+  static final RegExp _releaseGroups = RegExp(
+    r'(?<![A-Za-z0-9])(?:YYeTs(?:字幕组)?|人人影视|CHAOSPACE|FRDS|CMCT)'
+    r'(?![A-Za-z0-9])',
+    caseSensitive: false,
+  );
+  static final RegExp _chineseTags = RegExp(
+    r'(?:中英特效字幕|中英双字|中英字幕|中文字幕|双语字幕|中英双语|国粤双语|'
+    r'内封字幕|内嵌字幕|特效字幕|简繁英字幕|简繁字幕|简繁|中字|双语|简体|繁体|'
+    r'国语|粤语|字幕)',
   );
 
   static ParsedVideo parse(String path) {
@@ -73,6 +118,19 @@ class VideoNameParser {
       );
     }
 
+    final compactSeasonEpisode = _compactSeasonEpisode.firstMatch(stem);
+    if (compactSeasonEpisode != null) {
+      return _episodeFrom(
+        stem: stem,
+        match: compactSeasonEpisode,
+        parent: parent,
+        grandParent: grandParent,
+        year: year,
+        season: int.tryParse(compactSeasonEpisode.group(1)!),
+        episode: int.tryParse(compactSeasonEpisode.group(2)!),
+      );
+    }
+
     final xEpisode = _xEpisode.firstMatch(stem);
     if (xEpisode != null) {
       return _episodeFrom(
@@ -96,15 +154,16 @@ class VideoNameParser {
         grandParent: grandParent,
         year: year,
         season:
-            int.tryParse(seasonMatch?.group(1) ?? '') ??
-            _findFolderSeason(parent),
+            _parseNumber(seasonMatch?.group(1) ?? '') ??
+            _folderInfo(parent)?.season,
         episode: int.tryParse(chineseEpisode.group(1)!),
       );
     }
 
-    final folderSeason = _findFolderSeason(parent);
+    final folderSeason = _folderInfo(parent)?.season;
     if (folderSeason != null) {
-      final leading = _leadingEpisode.firstMatch(stem);
+      final leading =
+          _leadingEpisode.firstMatch(stem) ?? _leadingEpisodeE.firstMatch(stem);
       if (leading != null) {
         final episode = int.tryParse(leading.group(1)!);
         final rest = _clean(stem.substring(leading.end));
@@ -156,35 +215,131 @@ class VideoNameParser {
   }
 
   static String? _showFromFolders(String? parent, String? grandParent) {
-    if (parent != null &&
-        !_isSeasonFolder(parent) &&
-        !_isGenericFolder(parent)) {
-      return _clean(parent);
+    final parentInfo = _folderInfo(parent);
+    if (parentInfo != null) {
+      final show = parentInfo.showTitle;
+      if (show != null && show.isNotEmpty) return show;
+      // A pure season folder ("Season 3"): the show name is one level up.
+      final grandShow = _folderInfo(grandParent)?.showTitle;
+      return grandShow != null && grandShow.isNotEmpty ? grandShow : null;
     }
-    if (grandParent != null &&
-        !_isSeasonFolder(grandParent) &&
-        !_isGenericFolder(grandParent)) {
-      return _clean(grandParent);
-    }
-    return parent == null ? null : _clean(parent);
+    final grandShow = _folderInfo(grandParent)?.showTitle;
+    return grandShow != null && grandShow.isNotEmpty ? grandShow : null;
   }
 
-  static int? _findFolderSeason(String? folder) {
-    if (folder == null) return null;
-    final match = RegExp(
-      r'^(?:season[\s._-]*(\d{1,2})|s(\d{1,2})|第\s*(\d{1,2})\s*季)$',
-      caseSensitive: false,
-    ).firstMatch(folder.trim());
-    if (match == null) return null;
-    for (final group in [match.group(1), match.group(2), match.group(3)]) {
-      final value = int.tryParse(group ?? '');
-      if (value != null) return value;
+  /// Classifies a directory name.
+  ///
+  /// Recognizes pure season folders ("Season 3", "S03", "第3季"), folders that
+  /// carry both show and season ("Modern Family S09", "绝命毒师1",
+  /// "绝命毒师 第二季"), and plain show folders ("Breaking Bad").
+  static _FolderInfo? _folderInfo(String? raw) {
+    if (raw == null) return null;
+    final folder = raw.trim();
+    if (folder.isEmpty || _isGenericFolder(folder)) return null;
+
+    final seasonOnly = _seasonOnlyFolder.firstMatch(folder);
+    if (seasonOnly != null) {
+      for (final group in [
+        seasonOnly.group(1),
+        seasonOnly.group(2),
+        seasonOnly.group(3),
+      ]) {
+        final season = _parseNumber(group ?? '');
+        if (season != null) {
+          return _FolderInfo(season: season, seasonOnly: true);
+        }
+      }
+      return null;
     }
-    return null;
+
+    final chineseSeason = _chineseSeasonFolder.firstMatch(folder);
+    if (chineseSeason != null) {
+      final season = _parseNumber(chineseSeason.group(2) ?? '');
+      final show = _clean(chineseSeason.group(1)!);
+      if (season != null) {
+        if (show.isEmpty) {
+          return _FolderInfo(season: season, seasonOnly: true);
+        }
+        return _FolderInfo(showTitle: show, season: season);
+      }
+    }
+
+    final tagged = _taggedSeasonFolder.firstMatch(folder);
+    if (tagged != null) {
+      final prefix = tagged.group(1)!;
+      final separator = tagged.group(2);
+      final season = _parseNumber(tagged.group(3) ?? tagged.group(4) ?? '');
+      final runes = prefix.trimRight().runes;
+      final joinedDirectly = separator == null || separator.isEmpty;
+      // "iOS16" is not "iO" + season 16: without a separator, only a CJK
+      // prefix may be glued to the season marker.
+      final gluedToLatin =
+          joinedDirectly &&
+          runes.isNotEmpty &&
+          _isAsciiLetter(runes.last);
+      if (season != null && !gluedToLatin) {
+        final show = _clean(prefix);
+        if (show.isEmpty) {
+          return _FolderInfo(season: season, seasonOnly: true);
+        }
+        return _FolderInfo(showTitle: show, season: season);
+      }
+    }
+
+    // "绝命毒师1" / "Show 2": show name with a trailing season number.
+    final numbered = _numberedShowFolder.firstMatch(folder);
+    if (numbered != null) {
+      final prefix = numbered.group(1)!;
+      final separator = numbered.group(2)!;
+      final season = int.tryParse(numbered.group(3)!);
+      final runes = prefix.runes;
+      if (season != null &&
+          runes.isNotEmpty &&
+          _endsLikeTitle(runes.last) &&
+          (separator.isNotEmpty || !_isAsciiLetter(runes.last))) {
+        final show = _clean(prefix);
+        if (show.isNotEmpty) {
+          return _FolderInfo(showTitle: show, season: season);
+        }
+      }
+    }
+
+    final show = _clean(folder);
+    return show.isEmpty ? null : _FolderInfo(showTitle: show);
   }
 
-  static bool _isSeasonFolder(String value) =>
-      _seasonFolder.hasMatch(value.trim());
+  static int? _parseNumber(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    final arabic = int.tryParse(value);
+    if (arabic != null) return arabic;
+    const digits = {
+      '零': 0,
+      '一': 1,
+      '二': 2,
+      '两': 2,
+      '三': 3,
+      '四': 4,
+      '五': 5,
+      '六': 6,
+      '七': 7,
+      '八': 8,
+      '九': 9,
+    };
+    var total = 0;
+    var current = 0;
+    for (final char in value.split('')) {
+      if (char == '十') {
+        total += (current == 0 ? 1 : current) * 10;
+        current = 0;
+      } else if (digits.containsKey(char)) {
+        current = digits[char]!;
+      } else {
+        return null;
+      }
+    }
+    return total + current;
+  }
 
   static bool _isGenericFolder(String value) {
     final normalized = value.trim().toLowerCase();
@@ -198,11 +353,32 @@ class VideoNameParser {
       'tv',
       'shows',
       'series',
+      'tv shows',
+      'tvshows',
+      'media',
+      'library',
+      'download',
+      'downloads',
       '影视',
+      '影视资源',
       '电影',
       '视频',
       '剧集',
+      '电视剧',
+      '连续剧',
+      '下载',
     }.contains(normalized);
+  }
+
+  static bool _isAsciiLetter(int rune) =>
+      (rune >= 0x41 && rune <= 0x5A) || (rune >= 0x61 && rune <= 0x7A);
+
+  static bool _endsLikeTitle(int rune) {
+    if (_isAsciiLetter(rune)) return true;
+    return (rune >= 0x4E00 && rune <= 0x9FFF) || // CJK
+        (rune >= 0x3040 && rune <= 0x30FF) || // Kana
+        (rune >= 0xAC00 && rune <= 0xD7AF) || // Hangul
+        (rune >= 0x00C0 && rune <= 0x024F); // accented Latin
   }
 
   static int? _findYear(String? value) {
@@ -214,9 +390,17 @@ class VideoNameParser {
   static String _clean(String raw) {
     var value = raw.replaceAll(RegExp(r'\[[^\]]*\]'), ' ');
     value = value.replaceAll(RegExp(r'\([^)]*\)'), ' ');
+    value = value.replaceAll(_urls, ' ');
     value = value.replaceAll(RegExp(r'[._]+'), ' ');
+    value = value.replaceAll(_resolutionTags, ' ');
     value = value.replaceAll(_releaseTags, ' ');
-    value = value.replaceAll(RegExp(r'第\s*\d{1,2}\s*季'), ' ');
+    value = value.replaceAll(_sourceTags, ' ');
+    value = value.replaceAll(_releaseGroups, ' ');
+    value = value.replaceAll(_chineseTags, ' ');
+    value = value.replaceAll(
+      RegExp(r'第\s*(?:\d{1,2}|[一二三四五六七八九十]{1,3})\s*季'),
+      ' ',
+    );
     value = value.replaceAll(_year, ' ');
     value = value.replaceAll(RegExp(r'\s+-\s*[A-Za-z0-9]{2,}\s*$'), ' ');
     value = value.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -231,4 +415,14 @@ class VideoNameParser {
     if (s == null) return 'E$e';
     return 'S${s}E$e';
   }
+}
+
+class _FolderInfo {
+  const _FolderInfo({this.showTitle, this.season, this.seasonOnly = false});
+
+  final String? showTitle;
+  final int? season;
+
+  /// True for folders that only mark a season, such as "Season 3".
+  final bool seasonOnly;
 }
