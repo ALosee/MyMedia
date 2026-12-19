@@ -182,10 +182,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
       ),
       data: (lyrics) {
         if (lyrics == null || lyrics.isEmpty) {
-          return const _LyricsMessage(
-            title: '暂无歌词',
-            message: '把同名 .lrc 文件放在音频旁边，就会自动识别。',
-          );
+          return const _LyricsMessage(title: '暂无歌词');
         }
         final currentIndex = lyrics.indexAt(position);
         _syncScroll(currentIndex);
@@ -227,10 +224,10 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
 }
 
 class _LyricsMessage extends StatelessWidget {
-  const _LyricsMessage({required this.title, required this.message});
+  const _LyricsMessage({required this.title, this.message});
 
   final String title;
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -255,16 +252,18 @@ class _LyricsMessage extends StatelessWidget {
                 color: colors.muted,
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: colors.muted.withValues(alpha: 0.72),
+            if (message != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.5,
+                  color: colors.muted.withValues(alpha: 0.72),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

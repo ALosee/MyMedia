@@ -410,6 +410,7 @@ class _SidebarItem extends StatelessWidget {
           : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         splashFactory: NoSplash.splashFactory,

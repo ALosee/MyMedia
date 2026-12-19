@@ -13,18 +13,64 @@ import 'video_poster.dart';
 
 /// Show detail: seasons and episodes derived from indexed files. There are
 /// no folders here; the route only receives the grouped show model.
-class VideoShowScreen extends ConsumerWidget {
+class VideoShowScreen extends ConsumerStatefulWidget {
   const VideoShowScreen({super.key, required this.show});
 
   final VideoShow show;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VideoShowScreen> createState() => _VideoShowScreenState();
+}
+
+class _VideoShowScreenState extends ConsumerState<VideoShowScreen> {
+  final ScrollController _episodeScrollController = ScrollController();
+  int? _selectedSeasonIndex;
+
+  @override
+  void didUpdateWidget(covariant VideoShowScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.show.id != widget.show.id) {
+      _selectedSeasonIndex = null;
+      if (_episodeScrollController.hasClients) {
+        _episodeScrollController.jumpTo(0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _episodeScrollController.dispose();
+    super.dispose();
+  }
+
+  int _defaultSeasonIndex(
+    List<int?> seasons,
+    Map<int?, List<VideoItem>> bySeason,
+    Map<String, VideoProgressEntry> progressById,
+  ) {
+    var bestIndex = 0;
+    DateTime? bestTime;
+    for (var index = 0; index < seasons.length; index++) {
+      for (final episode in bySeason[seasons[index]]!) {
+        final updatedAt = progressById[episode.id]?.updatedAt;
+        if (updatedAt != null &&
+            (bestTime == null || updatedAt.isAfter(bestTime))) {
+          bestTime = updatedAt;
+          bestIndex = index;
+        }
+      }
+    }
+    return bestIndex;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final progress =
         ref.watch(videoProgressProvider).value ?? const <VideoProgressEntry>[];
     final progressById = <String, VideoProgressEntry>{
       for (final entry in progress) entry.id: entry,
     };
+    final show = widget.show;
 
     final bySeason = <int?, List<VideoItem>>{};
     for (final episode in show.episodes) {
@@ -43,6 +89,15 @@ class VideoShowScreen extends ConsumerWidget {
         orderedEpisodes[index].id: index,
     };
 
+    final storedIndex = _selectedSeasonIndex;
+    final selectedSeasonIndex =
+        storedIndex != null && storedIndex >= 0 && storedIndex < seasons.length
+        ? storedIndex
+        : _defaultSeasonIndex(seasons, bySeason, progressById);
+    final seasonEpisodes = seasons.isEmpty
+        ? const <VideoItem>[]
+        : bySeason[seasons[selectedSeasonIndex]]!;
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -60,58 +115,154 @@ class VideoShowScreen extends ConsumerWidget {
             Expanded(
               child: PageContainer(
                 maxWidth: 980,
-                child: ListView(
-                  padding: const EdgeInsets.only(top: 8, bottom: 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _ShowHeader(show: show),
-                    const SizedBox(height: 22),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _ShowHeader(show: show),
+                    ),
+                    const SizedBox(height: 18),
                     if (show.episodes.isEmpty)
-                      const EmptyState(
-                        icon: Icons.live_tv_outlined,
-                        title: '还没有剧集',
-                        message: '扫描视频目录后，带 S01E02 等标记的文件会显示在这里。',
+                      const Expanded(
+                        child: EmptyState(
+                          icon: Icons.live_tv_outlined,
+                          title: '还没有剧集',
+                        ),
                       )
-                    else
-                      for (final season in seasons) ...[
-                        SectionHeader(
-                          title: season == null ? '剧集' : '第 $season 季',
+                    else ...[
+                      _SeasonSegment(
+                        seasons: seasons,
+                        value: seasons[selectedSeasonIndex],
+                        onChanged: (season) {
+                          final index = seasons.indexOf(season);
+                          if (index == selectedSeasonIndex) return;
+                          setState(() => _selectedSeasonIndex = index);
+                          if (_episodeScrollController.hasClients) {
+                            _episodeScrollController.jumpTo(0);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: ListView(
+                          controller: _episodeScrollController,
+                          padding: const EdgeInsets.only(bottom: 32),
+                          children: [
+                            SurfaceCard(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                children: [
+                                  for (final episode in seasonEpisodes)
+                                    _EpisodeTile(
+                                      episode: episode,
+                                      progress: progressById[episode.id],
+                                      playlist: playlist,
+                                      playlistIndex:
+                                          playlistIndexById[episode.id] ?? 0,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        SurfaceCard(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Column(
-                            children: [
-                              for (
-                                var index = 0;
-                                index < bySeason[season]!.length;
-                                index++
-                              ) ...[
-                                if (index > 0)
-                                  const Divider(
-                                    height: 1,
-                                    indent: 76,
-                                    endIndent: 12,
-                                  ),
-                                _EpisodeTile(
-                                  episode: bySeason[season]![index],
-                                  progress:
-                                      progressById[bySeason[season]![index].id],
-                                  playlist: playlist,
-                                  playlistIndex:
-                                      playlistIndexById[bySeason[season]![index]
-                                          .id] ??
-                                      0,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                      ],
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeasonSegment extends StatefulWidget {
+  const _SeasonSegment({
+    required this.seasons,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<int?> seasons;
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<_SeasonSegment> createState() => _SeasonSegmentState();
+}
+
+class _SeasonSegmentState extends State<_SeasonSegment> {
+  static const double _tabWidth = 78;
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _reveal(animate: false),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _SeasonSegment oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _reveal(animate: true),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _reveal({required bool animate}) {
+    if (!mounted || !_controller.hasClients) return;
+    final index = widget.seasons.indexOf(widget.value);
+    if (index < 0) return;
+    final position = _controller.position;
+    final target =
+        (index * _tabWidth - (position.viewportDimension - _tabWidth) / 2)
+            .clamp(0.0, position.maxScrollExtent);
+    if (!animate) {
+      _controller.jumpTo(target);
+      return;
+    }
+    _controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = [
+      for (final season in widget.seasons)
+        PillTab<int?>(
+          value: season,
+          label: season == null ? '剧集' : '第 $season 季',
+        ),
+    ];
+    return SizedBox(
+      height: 38,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: SingleChildScrollView(
+          controller: _controller,
+          scrollDirection: Axis.horizontal,
+          child: PillTabs<int?>(
+            tabs: tabs,
+            value: widget.value,
+            onChanged: widget.onChanged,
+            tabWidth: _tabWidth,
+          ),
         ),
       ),
     );
@@ -200,6 +351,7 @@ class _EpisodeTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: () => context.push(
             '/video-player',
             extra: VideoPlayRequest(

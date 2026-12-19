@@ -146,11 +146,12 @@ void main() {
     expect(find.text('SMB'), findsOneWidget);
     expect(find.text('本地目录'), findsOneWidget);
 
-    // The drawer is anchored to the right edge.
+    // The drawer keeps a margin from the right edge so all corners stay
+    // rounded and visible.
     final drawer = tester.getRect(
       find.byKey(const ValueKey('adaptive-panel-drawer')),
     );
-    expect(drawer.right, closeTo(1200, 1));
+    expect(drawer.right, closeTo(1190, 1));
     expect(drawer.height, greaterThan(700));
 
     await tester.tap(find.text('取消'));

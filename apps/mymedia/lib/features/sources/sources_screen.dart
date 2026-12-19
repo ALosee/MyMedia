@@ -92,7 +92,6 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                   return EmptyState(
                     icon: Icons.cloud_queue_rounded,
                     title: '还没有媒体源',
-                    message: '添加 WebDAV、SMB 共享或本地目录，然后扫描音乐和视频。',
                     actionLabel: '添加媒体源',
                     onAction: () => _showEditor(),
                   );
@@ -213,7 +212,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
   }
 }
 
-class _SourceCard extends StatefulWidget {
+class _SourceCard extends StatelessWidget {
   const _SourceCard({
     super.key,
     required this.source,
@@ -238,205 +237,180 @@ class _SourceCard extends StatefulWidget {
   final VoidCallback onRemove;
 
   @override
-  State<_SourceCard> createState() => _SourceCardState();
-}
-
-class _SourceCardState extends State<_SourceCard> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final source = widget.source;
     final kind = source.kind;
     final isDemo = source.isDemo;
     final accent = kind.accentColor(colors);
     final stats =
-        '曲库 ${widget.trackCount} 首 · 视频 ${widget.videoCount} 个 · 根目录 ${source.rootPath}';
+        '曲库 $trackCount 首 · 视频 $videoCount 个 · 根目录 ${source.rootPath}';
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: _hovered
-                ? accent.withValues(alpha: 0.32)
-                : Colors.transparent,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(kind.icon, color: accent, size: 20),
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      radius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        source.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                child: Icon(kind.icon, color: accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      source.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        sourceKindSubtitle(source),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10.5, color: colors.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                StatusChip(
-                  label: isDemo ? '内置' : kind.shortName,
-                  color: isDemo ? colors.muted : accent,
-                ),
-                const SizedBox(width: 4),
-                SpringMenuButton(
-                  tooltip: '媒体源操作',
-                  icon: Icons.more_horiz_rounded,
-                  surface: false,
-                  buttonSize: 32,
-                  items: [
-                    if (!isDemo)
-                      SpringMenuItem(
-                        icon: Icons.library_music_outlined,
-                        label: '扫描音频',
-                        onTap: widget.onScan,
-                        dividerAfter: true,
-                      ),
-                    if (!isDemo)
-                      SpringMenuItem(
-                        icon: Icons.video_library_outlined,
-                        label: '扫描视频',
-                        onTap: widget.onScanVideo,
-                        dividerAfter: true,
-                      ),
-                    if (!isDemo)
-                      SpringMenuItem(
-                        icon: Icons.movie_outlined,
-                        label: '浏览原始目录（P0）',
-                        onTap: widget.onVideoP0,
-                        dividerAfter: true,
-                      ),
-                    if (!isDemo)
-                      SpringMenuItem(
-                        icon: Icons.edit_outlined,
-                        label: '编辑媒体源',
-                        onTap: widget.onEdit,
-                        dividerAfter: true,
-                      ),
-                    SpringMenuItem(
-                      icon: Icons.delete_outline_rounded,
-                      label: '移除媒体源',
-                      onTap: widget.onRemove,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      sourceKindSubtitle(source),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: colors.muted),
                     ),
                   ],
                 ),
-              ],
-            ),
-            if (!isDemo) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(_locationIcon(kind), size: 14, color: colors.muted),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Tooltip(
-                      message: sourceLocationLabel(source),
-                      child: Text(
-                        sourceLocationLabel(source),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: colors.muted),
-                      ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(
+                label: isDemo ? '内置' : kind.shortName,
+                color: isDemo ? colors.muted : accent,
+              ),
+              const SizedBox(width: 4),
+              SpringMenuButton(
+                tooltip: '媒体源操作',
+                icon: Icons.more_horiz_rounded,
+                surface: false,
+                buttonSize: 32,
+                items: [
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.library_music_outlined,
+                      label: '扫描音频',
+                      onTap: onScan,
+                      dividerAfter: true,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 12,
-                    color: colors.muted.withValues(alpha: 0.8),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _lastConnectedLabel(source.lastConnectedAt),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: colors.muted.withValues(alpha: 0.9),
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.video_library_outlined,
+                      label: '扫描视频',
+                      onTap: onScanVideo,
+                      dividerAfter: true,
                     ),
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.movie_outlined,
+                      label: '浏览原始目录（P0）',
+                      onTap: onVideoP0,
+                      dividerAfter: true,
+                    ),
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.edit_outlined,
+                      label: '编辑媒体源',
+                      onTap: onEdit,
+                      dividerAfter: true,
+                    ),
+                  SpringMenuItem(
+                    icon: Icons.delete_outline_rounded,
+                    label: '移除媒体源',
+                    onTap: onRemove,
                   ),
                 ],
               ),
             ],
-            const SizedBox(height: 10),
+          ),
+          if (!isDemo) ...[
+            const SizedBox(height: 12),
             Row(
               children: [
+                Icon(_locationIcon(kind), size: 14, color: colors.muted),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Tooltip(
-                    message: stats,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.folder_outlined,
-                          size: 13,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            stats,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.muted,
-                            ),
-                          ),
-                        ),
-                      ],
+                    message: sourceLocationLabel(source),
+                    child: Text(
+                      sourceLocationLabel(source),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: colors.muted),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                if (!isDemo)
-                  FilledButton.icon(
-                    style: formSoftButtonStyle(context, dense: true),
-                    onPressed: widget.onScanAll,
-                    icon: const Icon(Icons.manage_search_rounded, size: 17),
-                    label: const Text('扫描全部'),
-                  )
-                else
-                  Text(
-                    '内置演示数据',
-                    style: TextStyle(fontSize: 11, color: colors.muted),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 12,
+                  color: colors.muted.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _lastConnectedLabel(source.lastConnectedAt),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: colors.muted.withValues(alpha: 0.9),
                   ),
+                ),
               ],
             ),
           ],
-        ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Tooltip(
+                  message: stats,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.folder_outlined,
+                        size: 13,
+                        color: colors.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          stats,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: colors.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (!isDemo)
+                FilledButton.icon(
+                  style: formSoftButtonStyle(context, dense: true),
+                  onPressed: onScanAll,
+                  icon: const Icon(Icons.manage_search_rounded, size: 17),
+                  label: const Text('扫描全部'),
+                )
+              else
+                Text(
+                  '内置演示数据',
+                  style: TextStyle(fontSize: 11, color: colors.muted),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

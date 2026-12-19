@@ -45,7 +45,6 @@ class NowPlayingScreen extends ConsumerWidget {
                 child: EmptyState(
                   icon: Icons.music_off_rounded,
                   title: '还没有正在播放的歌曲',
-                  message: '从首页或曲库选一首歌开始。',
                 ),
               ),
             ],

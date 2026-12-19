@@ -314,6 +314,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: TextStyle(fontSize: 13, color: colors.text),
+        mouseCursor: WidgetStateMouseCursor.clickable,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: colors.surfaceAlt,
@@ -365,6 +366,7 @@ class AppTheme {
           backgroundColor: WidgetStatePropertyAll(colors.accent),
           foregroundColor: WidgetStatePropertyAll(colors.onAccent),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          mouseCursor: WidgetStateMouseCursor.clickable,
           splashFactory: NoSplash.splashFactory,
           elevation: const WidgetStatePropertyAll(0),
           padding: const WidgetStatePropertyAll(
@@ -382,6 +384,7 @@ class AppTheme {
         style: ButtonStyle(
           foregroundColor: WidgetStatePropertyAll(colors.accent),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          mouseCursor: WidgetStateMouseCursor.clickable,
           splashFactory: NoSplash.splashFactory,
           textStyle: const WidgetStatePropertyAll(
             TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -392,6 +395,7 @@ class AppTheme {
         style: ButtonStyle(
           foregroundColor: WidgetStatePropertyAll(colors.text),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          mouseCursor: WidgetStateMouseCursor.clickable,
           splashFactory: NoSplash.splashFactory,
           side: WidgetStatePropertyAll(BorderSide(color: colors.divider)),
           padding: const WidgetStatePropertyAll(
@@ -409,12 +413,14 @@ class AppTheme {
         style: ButtonStyle(
           foregroundColor: WidgetStatePropertyAll(colors.text),
           overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          mouseCursor: WidgetStateMouseCursor.clickable,
           splashFactory: NoSplash.splashFactory,
         ),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: colors.muted,
         textColor: colors.text,
+        mouseCursor: WidgetStateMouseCursor.clickable,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         minLeadingWidth: 36,
         titleTextStyle: TextStyle(

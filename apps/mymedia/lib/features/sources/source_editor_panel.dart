@@ -128,6 +128,7 @@ class _SourceTypeCardState extends State<_SourceTypeCard> {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: widget.onTap,
           borderRadius: BorderRadius.circular(14),
           splashFactory: NoSplash.splashFactory,
@@ -143,11 +144,6 @@ class _SourceTypeCardState extends State<_SourceTypeCard> {
                   ? colors.surfaceAlt.withValues(alpha: 0.92)
                   : colors.surfaceAlt.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _hovered
-                    ? accent.withValues(alpha: 0.42)
-                    : colors.divider.withValues(alpha: 0.55),
-              ),
             ),
             child: Row(
               children: [
@@ -680,6 +676,7 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
                   label: '忽略证书错误',
                   child: Switch(
                     value: _insecureTls,
+                    mouseCursor: SystemMouseCursors.click,
                     onChanged: (value) => setState(() => _insecureTls = value),
                   ),
                 ),
@@ -1082,6 +1079,7 @@ class _ShareChip extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(99),
         splashFactory: NoSplash.splashFactory,
@@ -1175,29 +1173,32 @@ class _SchemeSelect extends StatelessWidget {
             ),
           ),
       ],
-      child: InputDecorator(
-        decoration: const InputDecoration(
-          labelText: '协议',
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        ),
-        child: SizedBox(
-          height: 24,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, color: colors.text),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            labelText: '协议',
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          ),
+          child: SizedBox(
+            height: 24,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: colors.text),
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: colors.muted,
-              ),
-            ],
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: colors.muted,
+                ),
+              ],
+            ),
           ),
         ),
       ),

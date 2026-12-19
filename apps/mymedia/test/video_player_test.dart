@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -417,8 +418,103 @@ void main() {
     await pumpPlayer(tester, size: const Size(1000, 700));
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+    await disposePlayer(tester);
+  });
+
+  testWidgets('volume button opens a vertical slider popover', (tester) async {
+    await pumpPlayer(tester, size: const Size(1200, 800));
+    final engine = engines.single;
+    expect(find.byKey(const ValueKey('player-volume-panel')), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.volume_up_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const ValueKey('player-volume-panel')), findsOneWidget);
+    final slider = find.byKey(const ValueKey('player-volume-slider'));
+    expect(slider, findsOneWidget);
+    final verticalBox = find.ancestor(
+      of: slider,
+      matching: find.byType(RotatedBox),
+    );
+    final sliderSize = tester.getSize(verticalBox);
+    expect(sliderSize.height, greaterThan(sliderSize.width));
+
+    final before = engine.volume;
+    final gesture = await tester.startGesture(tester.getCenter(slider));
+    await tester.pump();
+    for (var step = 0; step < 12; step++) {
+      await gesture.moveBy(const Offset(0, 4));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    }
+    await gesture.up();
+    await tester.pump();
+    expect(engine.volume, lessThan(before));
+
+    // Hovering the mute control inside the anchored popover must not trip
+    // Flutter's layout assertions (tooltips inside a follower layer break
+    // OverlayPortal.overlayChildLayoutBuilder).
+    final muteIcon = find
+        .descendant(
+          of: find.byKey(const ValueKey('player-volume-panel')),
+          matching: find.byType(Icon),
+        )
+        .last;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(muteIcon));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(tester.takeException(), isNull);
+    await mouse.removePointer();
+    await tester.pump();
+
+    await disposePlayer(tester);
+  });
+
+  testWidgets('video info button opens a live details panel', (tester) async {
+    await pumpPlayer(tester, size: const Size(1200, 800));
+
+    final infoButton = find.byTooltip('视频信息');
+    final playlistButton = find.byTooltip('播放列表');
+    expect(infoButton, findsOneWidget);
+    expect(
+      tester.getCenter(infoButton).dx,
+      lessThan(tester.getCenter(playlistButton).dx),
+    );
+
+    await tester.tap(infoButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const ValueKey('video-info-panel')), findsOneWidget);
+    expect(find.text('视频信息'), findsOneWidget);
+    expect(find.text('1920 × 1080'), findsOneWidget);
+    expect(find.text('第 1 / 2 个'), findsOneWidget);
+    expect(find.text('/videos/one.mp4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final engine = engines.single;
+    await engine.seek(const Duration(seconds: 90));
+    await engine.play();
+    await tester.pump();
+
+    expect(find.text('播放中'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('video-info-panel')),
+        matching: find.textContaining('1:30 / 42:00'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-info-panel')), findsNothing);
+
     await disposePlayer(tester);
   });
 

@@ -615,6 +615,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
       label: item.label,
       onTap: () => _select(index),
       child: MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hoverIndex = index),
         onExit: (_) => setState(() {
           if (_hoverIndex == index) _hoverIndex = null;

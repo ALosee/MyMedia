@@ -23,7 +23,7 @@ Future<T?> showAdaptivePanel<T>({
   final media = MediaQuery.of(context);
   if (media.size.width >= adaptivePanelBreakpoint) {
     final panelWidth = math.min(desktopWidth, media.size.width * 0.46);
-    const radius = BorderRadius.horizontal(left: Radius.circular(24));
+    const radius = BorderRadius.all(Radius.circular(24));
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: dismissible,
@@ -35,7 +35,7 @@ Future<T?> showAdaptivePanel<T>({
           child: Align(
             alignment: Alignment.centerRight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
               child: SizedBox(
                 key: const ValueKey('adaptive-panel-drawer'),
                 width: panelWidth,

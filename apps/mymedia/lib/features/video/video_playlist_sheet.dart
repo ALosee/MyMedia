@@ -7,6 +7,7 @@ import '../../domain/media.dart';
 import '../../domain/video.dart';
 import '../../ui/glass.dart';
 import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
 
 /// Video playlist in the same liquid-glass drawer as the music queue: a
 /// bottom drawer on phones and a right-side drawer on desktop.
@@ -19,7 +20,7 @@ Future<int?> showVideoPlaylist({
   final desktop = MediaQuery.sizeOf(context).width >= 1000;
   if (desktop) {
     final width = math.min(400.0, MediaQuery.sizeOf(context).width * 0.42);
-    final radius = BorderRadius.horizontal(left: Radius.circular(24));
+    final radius = BorderRadius.circular(24);
     return showGeneralDialog<int>(
       context: context,
       barrierDismissible: true,
@@ -29,27 +30,30 @@ Future<int?> showVideoPlaylist({
       pageBuilder: (context, animation, secondaryAnimation) => SafeArea(
         child: Align(
           alignment: Alignment.centerRight,
-          child: SizedBox(
-            width: width,
-            height: double.infinity,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 28,
-                    offset: const Offset(-8, 0),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+            child: SizedBox(
+              width: width,
+              height: double.infinity,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 28,
+                      offset: const Offset(-8, 0),
+                    ),
+                  ],
+                ),
+                child: GlassBackground(
+                  borderRadius: radius,
+                  child: PlaylistPanel(
+                    items: items,
+                    currentIndex: currentIndex,
+                    progressById: progressById,
+                    onClose: () => Navigator.of(context).pop(),
                   ),
-                ],
-              ),
-              child: GlassBackground(
-                borderRadius: radius,
-                child: PlaylistPanel(
-                  items: items,
-                  currentIndex: currentIndex,
-                  progressById: progressById,
-                  onClose: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
@@ -150,7 +154,10 @@ class PlaylistPanel extends StatelessWidget {
         ),
         Expanded(
           child: items.isEmpty
-              ? const Center(child: Text('播放列表是空的'))
+              ? const EmptyState(
+                  icon: Icons.playlist_play_rounded,
+                  title: '播放列表是空的',
+                )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
                   itemCount: items.length,
@@ -165,6 +172,7 @@ class PlaylistPanel extends StatelessWidget {
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         borderRadius: BorderRadius.circular(10),
                         onTap: () => Navigator.of(context).pop(index),
                         splashFactory: NoSplash.splashFactory,

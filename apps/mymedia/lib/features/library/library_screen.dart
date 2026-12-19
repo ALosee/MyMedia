@@ -195,7 +195,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return EmptyState(
         icon: Icons.library_music_outlined,
         title: '曲库还是空的',
-        message: '添加 WebDAV、SMB 或本地媒体源，选择音乐根目录，然后扫描曲库。',
         actionLabel: '去添加媒体源',
         onAction: () => context.go('/sources'),
       );
@@ -244,6 +243,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     return Material(
                       color: Colors.transparent,
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         borderRadius: BorderRadius.circular(10),
                         splashFactory: NoSplash.splashFactory,
                         highlightColor: Colors.transparent,
@@ -328,6 +328,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 alignment: Alignment.centerLeft,
                 child: InputChip(
                   label: Text(_artistFilter!),
+                  mouseCursor: SystemMouseCursors.click,
+                  deleteIcon: const MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Icon(Icons.cancel),
+                  ),
                   onDeleted: () => setState(() => _artistFilter = null),
                 ),
               ),

@@ -57,8 +57,12 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   int? _resolveMs;
   int? _firstFrameMs;
   String? _streamHost;
+  Uri? _streamUri;
+  int _streamHeaderCount = 0;
+  bool _supportsRange = true;
   bool _hasHeaders = false;
   bool _showDiagnostics = false;
+  bool _showVideoInfo = false;
   bool _controlsVisible = true;
   bool _locked = false;
   bool _fullscreen = false;
@@ -232,9 +236,29 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     final height = MediaQuery.sizeOf(context).height;
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
     final compact = width < 1000;
-    final showVolume = width >= 1200;
     final opening = _stage != null && _state.width == null;
     final initialLoading = engine == null || opening;
+    final videoMeta = ref.watch(
+      videosProvider.select((async) {
+        final videos = async.value;
+        if (videos == null) return null;
+        for (final video in videos) {
+          if (video.id == _item.id) return video;
+        }
+        return null;
+      }),
+    );
+    final sourceConfig = ref.watch(
+      sourcesProvider.select((async) {
+        final sources = async.value;
+        if (sources == null) return null;
+        for (final source in sources) {
+          if (source.id == _item.accountId) return source;
+        }
+        return null;
+      }),
+    );
+    final infoWidth = math.min(400.0, math.max(220.0, width - 20));
 
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
@@ -353,9 +377,47 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                   bottom: 0,
                   child: _ControlsOpacity(
                     visible: _controlsVisible && !_locked,
-                    child: _buildBottomBar(
-                      compact: compact,
-                      showVolume: showVolume,
+                    child: _buildBottomBar(compact: compact),
+                  ),
+                ),
+              if (_showVideoInfo && !_locked)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    left: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+                      child: SizedBox(
+                        width: infoWidth,
+                        height: double.infinity,
+                        child: PlayerPanel(
+                          key: const ValueKey('video-info-panel'),
+                          width: infoWidth,
+                          child: _VideoInfoPanel(
+                            item: _item,
+                            video: videoMeta,
+                            sourceLabel: sourceConfig?.label,
+                            sourceKind: sourceConfig == null
+                                ? null
+                                : _sourceKindLabel(sourceConfig.kind),
+                            state: _state,
+                            stage: _stage,
+                            streamUri: _streamUri,
+                            streamHost: _streamHost,
+                            streamHeaderCount: _streamHeaderCount,
+                            supportsRange: _supportsRange,
+                            resolveMs: _resolveMs,
+                            firstFrameMs: _firstFrameMs,
+                            softwareDecode: _softwareDecode,
+                            queueIndex: _queueIndex,
+                            queueLength: _queue.length,
+                            onClose: () =>
+                                setState(() => _showVideoInfo = false),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -461,6 +523,14 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
           onPressed: _toggleOrientation,
         ),
       PlayerIconButton(
+        icon: _showVideoInfo ? Icons.info_rounded : Icons.info_outline_rounded,
+        tooltip: '视频信息',
+        size: topSize,
+        iconSize: topIconSize,
+        active: _showVideoInfo,
+        onPressed: () => setState(() => _showVideoInfo = !_showVideoInfo),
+      ),
+      PlayerIconButton(
         icon: Icons.playlist_play_rounded,
         tooltip: '播放列表',
         size: topSize,
@@ -472,9 +542,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       // The macOS title shares its band with the traffic lights; the action
       // cluster keeps a top and right margin instead of hugging the edge.
       padding: EdgeInsets.fromLTRB(
-        isMacOS ? 76 : (compact ? 6 : 8),
+        isMacOS ? 76 : (compact ? 0 : 6),
         isMacOS ? 0 : 4,
-        isMacOS ? 16 : 12,
+        isMacOS ? 16 : (compact ? 10 : 16),
         28,
       ),
       decoration: const BoxDecoration(
@@ -525,7 +595,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     );
   }
 
-  Widget _buildBottomBar({required bool compact, required bool showVolume}) {
+  Widget _buildBottomBar({required bool compact}) {
     return Container(
       padding: EdgeInsets.fromLTRB(
         compact ? 10 : 16,
@@ -565,7 +635,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
               const SizedBox(height: 2),
               _buildCompactControls(),
             ] else
-              _buildDesktopControls(showVolume: showVolume),
+              _buildDesktopControls(),
           ],
         ),
       ),
@@ -586,7 +656,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     );
   }
 
-  Widget _buildDesktopControls({required bool showVolume}) {
+  Widget _buildDesktopControls() {
     return Row(
       children: [
         Expanded(
@@ -610,29 +680,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                       : null,
                 ),
               ],
-              if (showVolume) ...[
-                const SizedBox(width: 10),
-                PlayerIconButton(
-                  icon: _state.volume <= 0.001
-                      ? Icons.volume_off_rounded
-                      : Icons.volume_up_rounded,
-                  tooltip: _state.volume <= 0.001 ? '取消静音' : '静音',
-                  size: 34,
-                  iconSize: 18,
-                  onPressed: _toggleMute,
-                ),
-                SizedBox(
-                  width: 96,
-                  child: SliderTheme(
-                    data: playerSliderTheme(context, thumb: 5),
-                    child: Slider(
-                      value: _state.volume.clamp(0.0, 1.0),
-                      onChanged: _setVolume,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
+              PlayerVolumeButton(
+                volume: _state.volume,
+                onChanged: _setVolume,
+                onToggleMute: _toggleMute,
+              ),
+              const SizedBox(width: 4),
               PlayerIconButton(
                 icon: Icons.lock_outline_rounded,
                 tooltip: '锁定屏幕',
@@ -1058,6 +1112,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       _resolveMs = null;
       _firstFrameMs = null;
       _streamHost = null;
+      _streamUri = null;
+      _streamHeaderCount = 0;
+      _supportsRange = true;
       _hasHeaders = false;
     });
 
@@ -1085,6 +1142,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
 
       _resolveMs = DateTime.now().difference(started).inMilliseconds;
       _streamHost = stream.uri.host;
+      _streamUri = stream.uri;
+      _streamHeaderCount = stream.headers.length;
+      _supportsRange = stream.supportsRange;
       _hasHeaders = stream.headers.isNotEmpty;
       setState(() => _stage = '打开视频…');
 
@@ -1404,6 +1464,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       _locked = true;
       _controlsVisible = false;
       _showUpNextCard = false;
+      _showVideoInfo = false;
       _unlockHintVisible = true;
     });
     _unlockHintTimer?.cancel();
@@ -1888,6 +1949,495 @@ class _ErrorCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+String _sourceKindLabel(SourceKind kind) => switch (kind) {
+  SourceKind.demo => '内置演示',
+  SourceKind.webdav => 'WebDAV',
+  SourceKind.smb => 'SMB',
+  SourceKind.local => '本地目录',
+};
+
+class _VideoInfoPanel extends StatelessWidget {
+  const _VideoInfoPanel({
+    required this.item,
+    required this.video,
+    required this.sourceLabel,
+    required this.sourceKind,
+    required this.state,
+    required this.stage,
+    required this.streamUri,
+    required this.streamHost,
+    required this.streamHeaderCount,
+    required this.supportsRange,
+    required this.resolveMs,
+    required this.firstFrameMs,
+    required this.softwareDecode,
+    required this.queueIndex,
+    required this.queueLength,
+    required this.onClose,
+  });
+
+  final MediaItem item;
+  final VideoItem? video;
+  final String? sourceLabel;
+  final String? sourceKind;
+  final VideoEngineState state;
+  final String? stage;
+  final Uri? streamUri;
+  final String? streamHost;
+  final int streamHeaderCount;
+  final bool supportsRange;
+  final int? resolveMs;
+  final int? firstFrameMs;
+  final bool softwareDecode;
+  final int queueIndex;
+  final int queueLength;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = video;
+    final duration = state.duration ?? meta?.duration;
+    final position = state.position;
+    final remaining = duration == null
+        ? null
+        : Duration(
+            milliseconds: math.max(
+              0,
+              duration.inMilliseconds - position.inMilliseconds,
+            ),
+          );
+    final bufferAheadMs =
+        state.buffered.inMilliseconds - position.inMilliseconds;
+    final frameWidth = state.width ?? state.videoTrack?.width;
+    final frameHeight = state.height ?? state.videoTrack?.height;
+    final sourceSummary = sourceLabel == null
+        ? (sourceKind ?? '--')
+        : sourceKind == null
+        ? sourceLabel!
+        : '$sourceLabel · $sourceKind';
+    final host = streamUri == null
+        ? (streamHost ?? '--')
+        : streamUri!.host.isNotEmpty
+        ? streamUri!.host
+        : '本地文件';
+    final audioTrack = state.audioTrack;
+    final subtitleTrack = state.subtitleTrack;
+    final subtitlesOff = subtitleTrack == null || subtitleTrack.id == 'no';
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 18,
+                color: kPlayerAccent,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '视频信息',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              PlayerFlatIconButton(
+                icon: Icons.close_rounded,
+                tooltip: '关闭',
+                size: 32,
+                iconSize: 18,
+                showTooltip: false,
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: Colors.white12),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _section('基本信息', [
+                  _row('标题', item.name),
+                  _row(
+                    '类型',
+                    meta == null
+                        ? '视频'
+                        : meta.isEpisode
+                        ? '剧集'
+                        : '电影',
+                  ),
+                  if (meta != null && meta.isEpisode) ...[
+                    _row(
+                      '剧名',
+                      _pick(meta.showDisplayTitle) ??
+                          _pick(meta.showTitle) ??
+                          '--',
+                    ),
+                    _row('季 / 集', _episodeText(meta)),
+                  ],
+                  if (meta?.year != null) _row('年份', '${meta!.year}'),
+                  if (meta?.tmdbId != null) _row('TMDB ID', '${meta!.tmdbId}'),
+                  if (_pick(meta?.overview) != null)
+                    _row('简介', meta!.overview!.trim(), multiline: true),
+                ]),
+                _section('文件与来源', [
+                  _row('媒体源', sourceSummary),
+                  _row('源 ID', item.accountId),
+                  _row(
+                    '文件格式',
+                    _pick(meta?.format) ?? _pick(item.mimeType) ?? '--',
+                  ),
+                  _row('文件大小', formatBytes(meta?.size ?? item.size)),
+                  _row('修改时间', _formatDateTime(meta?.mtime ?? item.mtime)),
+                  _row('时长', formatDuration(duration)),
+                  _row('海报缓存', meta?.posterPath == null ? '无' : '已缓存'),
+                  _row('条目 ID', item.id, mono: true, selectable: true),
+                  _row(
+                    '文件路径',
+                    item.path,
+                    mono: true,
+                    selectable: true,
+                    multiline: true,
+                  ),
+                ]),
+                _section('流与性能', [
+                  _row('播放器', 'media_kit · libmpv'),
+                  _row(
+                    '流地址',
+                    _formatStreamUri(streamUri),
+                    mono: true,
+                    selectable: true,
+                    multiline: true,
+                  ),
+                  _row('协议', _pick(streamUri?.scheme) ?? '--'),
+                  _row('主机', host),
+                  _row(
+                    '鉴权头',
+                    streamHeaderCount > 0 ? '已注入 $streamHeaderCount 项' : '无',
+                  ),
+                  _row('Range', supportsRange ? '支持' : '不支持'),
+                  _row('解析耗时', resolveMs == null ? '--' : '$resolveMs ms'),
+                  _row(
+                    '首帧耗时',
+                    firstFrameMs == null ? '等待…' : '$firstFrameMs ms',
+                  ),
+                  _row('当前阶段', _pick(stage) ?? state.processingState.name),
+                  _row(
+                    '解码方式',
+                    softwareDecode ? '软件解码 (hwdec=no)' : '平台默认 (自动)',
+                  ),
+                ]),
+                _section('视频参数', [
+                  _row('当前视频轨', _trackLabel(state.videoTrack)),
+                  _row('视频编码', _pick(state.videoTrack?.codec) ?? '--'),
+                  _row(
+                    '画面尺寸',
+                    frameWidth == null || frameHeight == null
+                        ? '--'
+                        : '$frameWidth × $frameHeight',
+                  ),
+                  _row(
+                    '宽高比',
+                    _formatAspect(state.videoAspect, frameWidth, frameHeight),
+                  ),
+                  _row('帧率', _formatFps(state.videoTrack?.fps)),
+                  _row('视频码率', _formatBitrate(state.videoTrack?.bitrate)),
+                  _row('像素格式', _pick(state.pixelFormat) ?? '--'),
+                  _row('硬件像素格式', _pick(state.hwPixelFormat) ?? '--'),
+                  _row('视频解码器', _pick(state.videoTrack?.decoder) ?? '--'),
+                  _row(
+                    '旋转',
+                    state.videoRotation == null
+                        ? '--'
+                        : '${state.videoRotation}°',
+                  ),
+                  _row('视频轨道数', '${_actualTrackCount(state.videoTracks)}'),
+                ]),
+                _section('音频参数', [
+                  _row('当前音轨', _trackLabel(audioTrack)),
+                  _row('音轨编码', _pick(audioTrack?.codec) ?? '--'),
+                  _row(
+                    '音轨声道',
+                    audioTrack?.channels == null
+                        ? '--'
+                        : '${audioTrack!.channels}',
+                  ),
+                  _row('音轨采样率', _formatSampleRate(audioTrack?.sampleRate)),
+                  _row('音轨码率', _formatBitrate(audioTrack?.bitrate)),
+                  _row('音轨语言', _pick(audioTrack?.language) ?? '--'),
+                  _row('音轨数量', '${_actualTrackCount(state.audioTracks)}'),
+                  _row('输出格式', _pick(state.audioFormat) ?? '--'),
+                  _row('输出采样率', _formatSampleRate(state.audioSampleRate)),
+                  _row(
+                    '输出声道',
+                    _formatChannels(
+                      state.audioChannels,
+                      state.audioChannelLayout,
+                    ),
+                  ),
+                  _row('输出码率', _formatBitrate(state.audioBitrate)),
+                  _row('输出设备', _pick(state.audioDevice) ?? '--'),
+                ]),
+                _section('字幕', [
+                  _row(
+                    '当前字幕',
+                    subtitlesOff ? '关闭' : _trackLabel(subtitleTrack),
+                  ),
+                  _row(
+                    '字幕编码',
+                    subtitlesOff ? '--' : (_pick(subtitleTrack.codec) ?? '--'),
+                  ),
+                  _row(
+                    '字幕语言',
+                    subtitlesOff
+                        ? '--'
+                        : (_pick(subtitleTrack.language) ?? '--'),
+                  ),
+                  _row(
+                    '字幕来源',
+                    subtitlesOff
+                        ? '--'
+                        : (subtitleTrack.isExternal ? '外挂' : '内嵌'),
+                  ),
+                  _row('字幕轨道数', '${_actualTrackCount(state.subtitleTracks)}'),
+                ]),
+                _section('实时播放', [
+                  _row('状态', _playbackStatus(state)),
+                  _row(
+                    '进度',
+                    '${formatDuration(position)} / ${formatDuration(duration)}',
+                  ),
+                  _row(
+                    '剩余时间',
+                    remaining == null ? '--' : formatDuration(remaining),
+                  ),
+                  _row(
+                    '进度百分比',
+                    duration == null
+                        ? '--'
+                        : '${(state.progress * 100).toStringAsFixed(1)}%',
+                  ),
+                  _row(
+                    '已缓冲',
+                    '${formatDuration(state.buffered)}'
+                        '${bufferAheadMs > 0 ? ' · 领先 ${formatDuration(Duration(milliseconds: bufferAheadMs))}' : ''}',
+                  ),
+                  _row(
+                    '音量',
+                    '${(state.volume * 100).round()}%'
+                        '${state.volume <= 0.001 ? ' · 静音' : ''}',
+                  ),
+                  _row('倍速', formatSpeed(state.speed)),
+                  _row('缓冲中', state.isLoading ? '是' : '否'),
+                  _row(
+                    '播放队列',
+                    queueLength > 1
+                        ? '第 ${queueIndex + 1} / $queueLength 个'
+                        : '单个视频',
+                  ),
+                  if (_pick(state.error) != null)
+                    _row('错误', state.error!.trim(), error: true),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(String title, List<Widget> rows) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 3,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: kPlayerAccent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ...rows,
+        ],
+      ),
+    );
+  }
+
+  Widget _row(
+    String label,
+    String value, {
+    bool mono = false,
+    bool selectable = false,
+    bool multiline = false,
+    bool error = false,
+  }) {
+    final valueStyle = TextStyle(
+      color: error
+          ? const Color(0xFFFF8A80)
+          : Colors.white.withValues(alpha: 0.86),
+      fontSize: 11.5,
+      height: 1.45,
+      fontFamily: mono ? 'monospace' : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.46),
+                fontSize: 11.5,
+                height: 1.45,
+              ),
+            ),
+          ),
+          Expanded(
+            child: selectable && value.isNotEmpty
+                ? SelectableText(value, style: valueStyle)
+                : Text(
+                    value,
+                    maxLines: multiline ? null : 3,
+                    overflow: multiline ? null : TextOverflow.ellipsis,
+                    style: valueStyle,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String? _pick(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  static String _trackLabel(VideoTrackInfo? track) {
+    if (track == null) return '自动';
+    return track.label;
+  }
+
+  static int _actualTrackCount(List<VideoTrackInfo> tracks) {
+    return tracks
+        .where((track) => track.id != 'auto' && track.id != 'no')
+        .length;
+  }
+
+  static String _episodeText(VideoItem video) {
+    final parts = <String>[];
+    if (video.episodeLabel.isNotEmpty) parts.add(video.episodeLabel);
+    if (video.season != null) parts.add('第 ${video.season} 季');
+    if (video.episode != null) parts.add('第 ${video.episode} 集');
+    return parts.isEmpty ? '--' : parts.join(' · ');
+  }
+
+  static String _playbackStatus(VideoEngineState state) {
+    return switch (state.processingState) {
+      VideoProcessingState.idle => '空闲',
+      VideoProcessingState.loading => '加载中',
+      VideoProcessingState.buffering => '缓冲中',
+      VideoProcessingState.ready => state.playing ? '播放中' : '已暂停',
+      VideoProcessingState.completed => '播放完毕',
+      VideoProcessingState.error => '错误',
+    };
+  }
+
+  static String _formatDateTime(DateTime? value) {
+    if (value == null) return '--';
+    final local = value.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+  }
+
+  static String _formatStreamUri(Uri? uri) {
+    if (uri == null) return '--';
+    if (uri.scheme == 'file') {
+      try {
+        return uri.toFilePath();
+      } catch (_) {
+        return uri.toString();
+      }
+    }
+    final port = uri.hasPort ? ':${uri.port}' : '';
+    final query = uri.hasQuery ? '?…' : '';
+    return '${uri.scheme}://${uri.host}$port${uri.path}$query';
+  }
+
+  static String _formatAspect(double? aspect, int? width, int? height) {
+    var value = aspect;
+    if (value == null && width != null && height != null && height > 0) {
+      value = width / height;
+    }
+    if (value == null || value <= 0 || !value.isFinite) return '--';
+    return '${value.toStringAsFixed(value >= 10 ? 1 : 2)} : 1';
+  }
+
+  static String _formatFps(double? fps) {
+    if (fps == null || fps <= 0 || !fps.isFinite) return '--';
+    final rounded = (fps * 1000).round() / 1000;
+    final text = rounded == rounded.roundToDouble()
+        ? rounded.toInt().toString()
+        : rounded
+              .toStringAsFixed(3)
+              .replaceFirst(RegExp(r'0+$'), '')
+              .replaceFirst(RegExp(r'\.$'), '');
+    return '$text fps';
+  }
+
+  static String _formatBitrate(num? value) {
+    if (value == null || value <= 0 || !value.isFinite) return '--';
+    final bits = value.toDouble();
+    if (bits >= 1000000) {
+      return '${(bits / 1000000).toStringAsFixed(2)} Mbps';
+    }
+    if (bits >= 1000) return '${(bits / 1000).toStringAsFixed(0)} kbps';
+    return '${bits.toStringAsFixed(0)} bps';
+  }
+
+  static String _formatSampleRate(int? sampleRate) {
+    if (sampleRate == null || sampleRate <= 0) return '--';
+    return '$sampleRate Hz';
+  }
+
+  static String _formatChannels(int? channels, String? layout) {
+    final parts = <String>[];
+    if (channels != null && channels > 0) parts.add('$channels 声道');
+    final cleanLayout = _pick(layout);
+    if (cleanLayout != null) parts.add(cleanLayout);
+    return parts.isEmpty ? '--' : parts.join(' · ');
   }
 }
 

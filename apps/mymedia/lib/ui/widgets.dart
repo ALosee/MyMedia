@@ -147,6 +147,7 @@ class SurfaceCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
       ),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
@@ -176,45 +177,51 @@ class SectionHeader extends StatelessWidget {
     final colors = context.appColors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
                   title,
                   style: Theme.of(context).textTheme.titleLarge
                       ?.copyWith(fontSize: 16),
                 ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: TextStyle(fontSize: 11.5, color: colors.muted),
+              ),
+              if (actionLabel != null && onAction != null)
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ],
-              ],
-            ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(actionLabel!),
+                      const SizedBox(width: 1),
+                      const Icon(Icons.chevron_right_rounded, size: 15),
+                    ],
+                  ),
+                ),
+            ],
           ),
-          if (actionLabel != null && onAction != null)
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(actionLabel!),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.chevron_right_rounded, size: 15),
-                ],
-              ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              style: TextStyle(fontSize: 11.5, color: colors.muted),
             ),
+          ],
         ],
       ),
     );
@@ -310,6 +317,7 @@ class TrackTile extends StatelessWidget {
           : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         splashFactory: NoSplash.splashFactory,
@@ -405,6 +413,7 @@ class AlbumCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         splashFactory: NoSplash.splashFactory,
@@ -447,6 +456,7 @@ class EmptyState extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.compact = false,
   });
 
   final IconData icon;
@@ -455,46 +465,50 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Compact variant for empty sections embedded in a page (no card, smaller
+  /// icon and tighter spacing).
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Center(
-      child: SurfaceCard(
-        padding: const EdgeInsets.all(24),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: compact ? 12 : 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(icon, color: colors.accent, size: 26),
+              Icon(
+                icon,
+                color: compact ? colors.muted : colors.accent,
+                size: compact ? 24 : 34,
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: compact ? 8 : 12),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: compact ? 13 : 15,
+                  fontWeight: compact ? FontWeight.w500 : FontWeight.w600,
+                  color: compact ? colors.muted : colors.text,
+                ),
               ),
               if (message != null) ...[
-                const SizedBox(height: 7),
+                const SizedBox(height: 6),
                 Text(
                   message!,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
+                    fontSize: 12,
+                    height: 1.45,
                     color: colors.muted,
                   ),
                 ),
               ],
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 18),
+                SizedBox(height: compact ? 12 : 16),
                 FilledButton(onPressed: onAction, child: Text(actionLabel!)),
               ],
             ],
@@ -680,20 +694,23 @@ class PillTabs<T> extends StatelessWidget {
                 SizedBox(
                   width: tabWidth,
                   height: 32,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onChanged(tabs[index].value),
-                    child: Center(
-                      child: Text(
-                        tabs[index].label,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: index == safeIndex
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: index == safeIndex
-                              ? colors.onAccent
-                              : colors.muted,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(tabs[index].value),
+                      child: Center(
+                        child: Text(
+                          tabs[index].label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: index == safeIndex
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: index == safeIndex
+                                ? colors.onAccent
+                                : colors.muted,
+                          ),
                         ),
                       ),
                     ),
@@ -777,6 +794,7 @@ class _EdgeScrollbarState extends State<EdgeScrollbar> {
           child: Padding(
             padding: EdgeInsets.only(top: top),
             child: MouseRegion(
+              cursor: SystemMouseCursors.click,
               onEnter: (_) => setState(() => _hovering = true),
               onExit: (_) => setState(() => _hovering = false),
               child: GestureDetector(

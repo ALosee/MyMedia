@@ -13,6 +13,13 @@ class VideoTrackInfo {
     this.codec,
     this.channels,
     this.isExternal = false,
+    this.bitrate,
+    this.sampleRate,
+    this.fps,
+    this.width,
+    this.height,
+    this.decoder,
+    this.isDefault,
   });
 
   final String id;
@@ -21,6 +28,13 @@ class VideoTrackInfo {
   final String? codec;
   final int? channels;
   final bool isExternal;
+  final int? bitrate;
+  final int? sampleRate;
+  final double? fps;
+  final int? width;
+  final int? height;
+  final String? decoder;
+  final bool? isDefault;
 
   String get label {
     final name = title?.trim();
@@ -48,10 +62,21 @@ class VideoEngineState {
     this.width,
     this.height,
     this.pixelFormat,
+    this.hwPixelFormat,
+    this.videoAspect,
+    this.videoRotation,
+    this.videoTracks = const [],
+    this.videoTrack,
     this.audioTracks = const [],
     this.subtitleTracks = const [],
     this.audioTrack,
     this.subtitleTrack,
+    this.audioFormat,
+    this.audioSampleRate,
+    this.audioChannels,
+    this.audioChannelLayout,
+    this.audioBitrate,
+    this.audioDevice,
     this.error,
   });
 
@@ -65,10 +90,21 @@ class VideoEngineState {
   final int? width;
   final int? height;
   final String? pixelFormat;
+  final String? hwPixelFormat;
+  final double? videoAspect;
+  final int? videoRotation;
+  final List<VideoTrackInfo> videoTracks;
+  final VideoTrackInfo? videoTrack;
   final List<VideoTrackInfo> audioTracks;
   final List<VideoTrackInfo> subtitleTracks;
   final VideoTrackInfo? audioTrack;
   final VideoTrackInfo? subtitleTrack;
+  final String? audioFormat;
+  final int? audioSampleRate;
+  final int? audioChannels;
+  final String? audioChannelLayout;
+  final double? audioBitrate;
+  final String? audioDevice;
   final String? error;
 
   bool get isLoading =>

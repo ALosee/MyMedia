@@ -179,7 +179,6 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
       return EmptyState(
         icon: Icons.video_library_outlined,
         title: '视频库还是空的',
-        message: '到媒体源页添加媒体源并设置「视频根目录」，然后扫描视频。',
         actionLabel: '去媒体源',
         onAction: () => context.go('/sources'),
       );
@@ -187,20 +186,17 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
 
     if (_tab == 0) {
       if (visibleMovies.isEmpty) {
-        return EmptyState(
+        return const EmptyState(
           icon: Icons.movie_filter_outlined,
           title: '没有电影',
-          message: _query.isEmpty ? '扫描到的非剧集视频会显示在这里。' : '没有匹配「$_query」的电影。',
         );
       }
       final playlist = [for (final movie in visibleMovies) movie.toMediaItem()];
       return SurfaceCard(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: ListView.separated(
+        child: ListView.builder(
           padding: EdgeInsets.zero,
           itemCount: visibleMovies.length,
-          separatorBuilder: (_, _) =>
-              const Divider(height: 1, indent: 88, endIndent: 12),
           itemBuilder: (context, index) {
             final movie = visibleMovies[index];
             return _MovieTile(
@@ -219,13 +215,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     }
 
     if (visibleShows.isEmpty) {
-      return EmptyState(
-        icon: Icons.live_tv_outlined,
-        title: '没有剧集',
-        message: _query.isEmpty
-            ? '文件名里带 S01E02 等标记的视频会自动归到剧集。'
-            : '没有匹配「$_query」的剧集。',
-      );
+      return const EmptyState(icon: Icons.live_tv_outlined, title: '没有剧集');
     }
     return SurfaceCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -294,6 +284,7 @@ class _MovieTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           splashFactory: NoSplash.splashFactory,
@@ -383,6 +374,7 @@ class _ShowTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           splashFactory: NoSplash.splashFactory,

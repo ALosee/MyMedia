@@ -391,86 +391,89 @@ class _AppNavigationDockState extends State<AppNavigationDock>
               center.dy * (1 - scaleY),
               0,
             ),
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: _handlePointerDown,
-            onPointerMove: _handlePointerMove,
-            onPointerUp: _handlePointerEnd,
-            onPointerCancel: _handlePointerEnd,
-            child: DecoratedBox(
-              key: const ValueKey('navigation-dock-surface'),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_barHeight / 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.24 : 0.08),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
-                    blurRadius: 3,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: GlassBackground(
-                      borderRadius: BorderRadius.circular(_barHeight / 2),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: _handlePointerDown,
+              onPointerMove: _handlePointerMove,
+              onPointerUp: _handlePointerEnd,
+              onPointerCancel: _handlePointerEnd,
+              child: DecoratedBox(
+                key: const ValueKey('navigation-dock-surface'),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(_barHeight / 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? 0.24 : 0.08),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: Padding(
-                      padding: const EdgeInsets.all(_barPadding),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            left: lensRect.left,
-                            top: lensRect.top,
-                            width: lensRect.width,
-                            height: lensRect.height,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.accent.withValues(
-                                  alpha: 0.12 + 0.03 * lift,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  lensRect.height / 2,
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
+                      blurRadius: 3,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: GlassBackground(
+                        borderRadius: BorderRadius.circular(_barHeight / 2),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.all(_barPadding),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned(
+                              left: lensRect.left,
+                              top: lensRect.top,
+                              width: lensRect.width,
+                              height: lensRect.height,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.accent.withValues(
+                                    alpha: 0.12 + 0.03 * lift,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    lensRect.height / 2,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: layout.inset,
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: layout.inset,
+                              ),
+                              child: Row(
+                                children: [
+                                  for (
+                                    var index = 0;
+                                    index < widget.destinations.length;
+                                    index++
+                                  )
+                                    _buildItem(
+                                      context,
+                                      index,
+                                      layout: layout,
+                                      lensCenter: lensCenter,
+                                      lensWidth: lensRect.width,
+                                      lift: lift,
+                                    ),
+                                ],
+                              ),
                             ),
-                            child: Row(
-                              children: [
-                                for (
-                                  var index = 0;
-                                  index < widget.destinations.length;
-                                  index++
-                                )
-                                  _buildItem(
-                                    context,
-                                    index,
-                                    layout: layout,
-                                    lensCenter: lensCenter,
-                                    lensWidth: lensRect.width,
-                                    lift: lift,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

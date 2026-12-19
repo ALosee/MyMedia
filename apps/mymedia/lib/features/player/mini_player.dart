@@ -47,6 +47,7 @@ class MiniPlayer extends ConsumerWidget {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => context.push('/now-playing'),
                   splashFactory: NoSplash.splashFactory,
                   highlightColor: Colors.transparent,

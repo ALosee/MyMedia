@@ -131,10 +131,9 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
     }
 
     if (_entries.isEmpty) {
-      return EmptyState(
+      return const EmptyState(
         icon: Icons.movie_filter_outlined,
         title: '这个目录没有视频',
-        message: '当前路径：$_path。可以输入 /Movies、/Media 等目录继续浏览。',
       );
     }
 
@@ -293,6 +292,7 @@ class _EntryTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,

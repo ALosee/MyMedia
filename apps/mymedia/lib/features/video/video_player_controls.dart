@@ -11,7 +11,6 @@ const Color kPlayerAccent = Color(0xFFFF8A3C);
 const Color _text = Color(0xFFF3F4F6);
 const Color _muted = Color(0xFF9AA0A8);
 const Color _panelSurface = Color(0xFF17181B);
-const Color _panelEdge = Color(0x1AFFFFFF);
 
 String formatSpeed(double speed) {
   final rounded = (speed * 100).round() / 100;
@@ -37,6 +36,10 @@ SliderThemeData playerSliderTheme(BuildContext context, {double thumb = 6}) {
     thumbShape: RoundSliderThumbShape(enabledThumbRadius: thumb),
     overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
     showValueIndicator: ShowValueIndicator.never,
+    // Let the track span the full width of its slot so it lines up with the
+    // time label and the right-side controls instead of being inset by the
+    // thumb overlay radius.
+    padding: EdgeInsets.zero,
   );
 }
 
@@ -112,6 +115,86 @@ class _PlayerIconButtonState extends State<PlayerIconButton> {
   }
 }
 
+/// Borderless flat icon button used by the video overlay chrome.
+class PlayerFlatIconButton extends StatefulWidget {
+  const PlayerFlatIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.size = 36,
+    this.iconSize = 19,
+    this.color,
+    this.active = false,
+    this.showTooltip = true,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+  final double iconSize;
+  final Color? color;
+  final bool active;
+
+  /// Disable inside an overlay anchored with a [CompositedTransformFollower]:
+  /// Flutter's Tooltip uses OverlayPortal.overlayChildLayoutBuilder, which
+  /// cannot compute its anchor transform through a RenderFollowerLayer.
+  final bool showTooltip;
+
+  @override
+  State<PlayerFlatIconButton> createState() => _PlayerFlatIconButtonState();
+}
+
+class _PlayerFlatIconButtonState extends State<PlayerFlatIconButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final color = !enabled
+        ? Colors.white24
+        : widget.active
+        ? kPlayerAccent
+        : (widget.color ?? Colors.white);
+    final button = Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.tooltip,
+      onTap: widget.onPressed,
+      child: ExcludeSemantics(
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOutCubic,
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                color: widget.active
+                    ? kPlayerAccent.withValues(alpha: 0.12)
+                    : enabled && _hovered
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(widget.icon, size: widget.iconSize, color: color),
+            ),
+          ),
+        ),
+      ),
+    );
+    return widget.showTooltip
+        ? Tooltip(message: widget.tooltip, child: button)
+        : button;
+  }
+}
+
 class PlayerPillButton extends StatefulWidget {
   const PlayerPillButton({
     super.key,
@@ -143,24 +226,19 @@ class _PlayerPillButtonState extends State<PlayerPillButton> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: SpringPress(
-        side: widget.expanded ? 110 : 76,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOutCubic,
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: widget.active
-                ? kPlayerAccent.withValues(alpha: 0.14)
-                : Colors.white.withValues(alpha: _hovered ? 0.13 : 0.07),
+                ? kPlayerAccent.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: _hovered ? 0.12 : 0.06),
             borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: widget.active
-                  ? kPlayerAccent.withValues(alpha: 0.45)
-                  : Colors.white.withValues(alpha: _hovered ? 0.16 : 0.09),
-            ),
           ),
           child: Row(
             mainAxisSize: widget.expanded ? MainAxisSize.max : MainAxisSize.min,
@@ -497,6 +575,218 @@ class _PlayerMenuButtonState extends State<PlayerMenuButton>
   }
 }
 
+/// Volume icon that reveals a vertical slider popover when clicked.
+class PlayerVolumeButton extends StatefulWidget {
+  const PlayerVolumeButton({
+    super.key,
+    required this.volume,
+    required this.onChanged,
+    required this.onToggleMute,
+  });
+
+  final double volume;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onToggleMute;
+
+  @override
+  State<PlayerVolumeButton> createState() => _PlayerVolumeButtonState();
+}
+
+class _PlayerVolumeButtonState extends State<PlayerVolumeButton>
+    with SingleTickerProviderStateMixin {
+  static const double _panelWidth = 68;
+
+  final OverlayPortalController _portal = OverlayPortalController();
+  final LayerLink _link = LayerLink();
+  final GlobalKey _anchorKey = GlobalKey();
+  late final AnimationController _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+  );
+
+  bool _open = false;
+  bool _closing = false;
+  double _shiftX = 0;
+  double? _dragVolume;
+
+  double get _volume => (_dragVolume ?? widget.volume).clamp(0.0, 1.0);
+
+  @override
+  void didUpdateWidget(covariant PlayerVolumeButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.volume != widget.volume) {
+      _dragVolume = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  IconData get _icon {
+    if (_volume <= 0.001) return Icons.volume_off_rounded;
+    if (_volume < 0.5) return Icons.volume_down_rounded;
+    return Icons.volume_up_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: _buildOverlay,
+      child: CompositedTransformTarget(
+        link: _link,
+        child: Container(
+          key: _anchorKey,
+          child: PlayerFlatIconButton(
+            icon: _icon,
+            tooltip: '音量',
+            size: 34,
+            iconSize: 18,
+            active: _open && !_closing,
+            onPressed: _toggle,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _toggle() {
+    if (_open) {
+      _close();
+    } else {
+      _openPanel();
+    }
+  }
+
+  void _openPanel() {
+    if (_open) return;
+    final box = _anchorKey.currentContext?.findRenderObject();
+    final media = MediaQuery.of(context);
+    if (box is RenderBox && box.hasSize) {
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      const half = _panelWidth / 2;
+      final minCenter = media.padding.left + 10 + half;
+      final maxCenter = media.size.width - media.padding.right - 10 - half;
+      var center = rect.center.dx;
+      if (maxCenter >= minCenter) {
+        center = center.clamp(minCenter, maxCenter);
+      }
+      _shiftX = center - rect.center.dx;
+    } else {
+      _shiftX = 0;
+    }
+    _dragVolume = null;
+    _closing = false;
+    _open = true;
+    _portal.show();
+    _animation.forward(from: 0);
+    setState(() {});
+  }
+
+  void _close() {
+    if (!_open || _closing) return;
+    _closing = true;
+    setState(() {});
+    _animation.reverse().whenComplete(() {
+      if (!mounted) return;
+      if (_portal.isShowing) _portal.hide();
+      setState(() {
+        _open = false;
+        _closing = false;
+        _dragVolume = null;
+      });
+    });
+  }
+
+  Widget _buildOverlay(BuildContext context) {
+    final curved = CurvedAnimation(
+      parent: _animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final volume = _volume;
+    final muted = volume <= 0.001;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _close,
+          ),
+        ),
+        CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.topCenter,
+          followerAnchor: Alignment.bottomCenter,
+          offset: Offset(_shiftX, -10),
+          child: FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
+              alignment: Alignment.bottomCenter,
+              child: PlayerPanel(
+                key: const ValueKey('player-volume-panel'),
+                width: _panelWidth,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${(volume * 100).round()}%',
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SizedBox(
+                        width: 44,
+                        height: 132,
+                        child: RotatedBox(
+                          quarterTurns: 3,
+                          child: SliderTheme(
+                            data: playerSliderTheme(context, thumb: 5),
+                            child: Slider(
+                              key: const ValueKey('player-volume-slider'),
+                              value: volume,
+                              onChanged: (value) {
+                                setState(() => _dragVolume = value);
+                                widget.onChanged(value);
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      PlayerFlatIconButton(
+                        icon: muted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        tooltip: muted ? '取消静音' : '静音',
+                        size: 30,
+                        iconSize: 17,
+                        showTooltip: false,
+                        onPressed: widget.onToggleMute,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The dark floating surface every player menu uses.
 class PlayerPanel extends StatelessWidget {
   const PlayerPanel({super.key, required this.child, this.width = 280});
@@ -510,18 +800,13 @@ class PlayerPanel extends StatelessWidget {
       width: width,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1B1C20), _panelSurface],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _panelEdge),
+        color: _panelSurface,
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.46),
-            blurRadius: 30,
-            offset: const Offset(0, 12),
+            color: Colors.black.withValues(alpha: 0.42),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -596,6 +881,7 @@ class PlayerMenuRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           splashFactory: NoSplash.splashFactory,
@@ -795,6 +1081,7 @@ class _SpeedChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
@@ -803,14 +1090,6 @@ class _SpeedChip extends StatelessWidget {
           width: 74,
           height: 30,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected
-                  ? kPlayerAccent.withValues(alpha: 0.45)
-                  : Colors.white.withValues(alpha: 0.07),
-            ),
-          ),
           child: Text(
             label,
             style: TextStyle(

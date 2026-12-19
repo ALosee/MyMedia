@@ -58,6 +58,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final overlayInset = AppOverlayInset.of(context);
 
     final tracksSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: '曲目速览',
@@ -65,9 +66,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onAction: () => context.go('/library'),
         ),
         if (previewTracks.isEmpty)
-          const SurfaceCard(
-            padding: EdgeInsets.all(16),
-            child: Text('曲库还是空的，去媒体源页添加 WebDAV、SMB 或本地目录后扫描曲库。'),
+          const EmptyState(
+            icon: Icons.library_music_outlined,
+            title: '曲库还是空的',
+            compact: true,
           )
         else
           SurfaceCard(
@@ -108,35 +110,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
 
     final sourcesSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: '媒体源',
           actionLabel: '管理',
           onAction: () => context.go('/sources'),
         ),
-        SurfaceCard(
-          padding: const EdgeInsets.all(6),
-          child: sources.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    '还没有媒体源',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.appColors.muted,
-                    ),
+        if (sources.isEmpty)
+          const EmptyState(
+            icon: Icons.cloud_queue_rounded,
+            title: '还没有媒体源',
+            compact: true,
+          )
+        else
+          SurfaceCard(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              children: [
+                for (final source in sources)
+                  _SourceRow(
+                    source: source,
+                    onTap: () => context.go('/sources'),
                   ),
-                )
-              : Column(
-                  children: [
-                    for (final source in sources)
-                      _SourceRow(
-                        source: source,
-                        onTap: () => context.go('/sources'),
-                      ),
-                  ],
-                ),
-        ),
+              ],
+            ),
+          ),
       ],
     );
 
@@ -156,7 +155,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 24, bottom: 16),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
@@ -294,6 +293,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ],
                                 )
                               : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
                                     tracksSection,
                                     const SizedBox(height: 26),
@@ -380,14 +381,10 @@ class _NowCard extends StatelessWidget {
     final track = this.track;
 
     if (track == null) {
-      return SurfaceCard(
-        child: Row(
-          children: [
-            Icon(Icons.music_note_rounded, color: colors.accent, size: 26),
-            const SizedBox(width: 14),
-            const Expanded(child: Text('添加一个媒体源，扫描曲库后就能在这里继续播放。')),
-          ],
-        ),
+      return const EmptyState(
+        icon: Icons.music_note_rounded,
+        title: '还没有正在播放的歌曲',
+        compact: true,
       );
     }
 
@@ -528,7 +525,6 @@ class _StatsGrid extends StatelessWidget {
       builder: (context, constraints) {
         const gap = 12.0;
         final columns = constraints.maxWidth >= 720 ? 4 : 2;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         final stats = [
           _StatData('曲目', '$trackCount', Icons.music_note_rounded),
           _StatData('专辑', '$albumCount', Icons.album_rounded),
@@ -536,61 +532,70 @@ class _StatsGrid extends StatelessWidget {
           _StatData('媒体源', '$sourceCount', Icons.cloud_queue_rounded),
         ];
 
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final stat in stats)
-              SizedBox(
-                width: width,
-                child: SurfaceCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: context.appColors.accent.withValues(
-                            alpha: 0.10,
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          stat.icon,
-                          size: 17,
-                          color: context.appColors.accent,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              stat.label,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: context.appColors.muted,
-                              ),
-                            ),
-                            Text(
-                              stat.value,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.15,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+        Widget buildStat(_StatData stat) {
+          return Expanded(
+            child: SurfaceCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: context.appColors.accent.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      stat.icon,
+                      size: 17,
+                      color: context.appColors.accent,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          stat.label,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: context.appColors.muted,
+                          ),
+                        ),
+                        Text(
+                          stat.value,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-          ],
-        );
+            ),
+          );
+        }
+
+        final rows = <Widget>[];
+        for (var start = 0; start < stats.length; start += columns) {
+          if (start > 0) rows.add(const SizedBox(height: gap));
+          final rowStats = stats.skip(start).take(columns).toList();
+          rows.add(
+            Row(
+              children: [
+                for (var index = 0; index < rowStats.length; index++) ...[
+                  if (index > 0) const SizedBox(width: gap),
+                  buildStat(rowStats[index]),
+                ],
+              ],
+            ),
+          );
+        }
+        return Column(mainAxisSize: MainAxisSize.min, children: rows);
       },
     );
   }
@@ -708,6 +713,7 @@ class _SourceRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         splashFactory: NoSplash.splashFactory,
@@ -724,11 +730,7 @@ class _SourceRow extends StatelessWidget {
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(
-                  source.kind.icon,
-                  size: 16,
-                  color: accent,
-                ),
+                child: Icon(source.kind.icon, size: 16, color: accent),
               ),
               const SizedBox(width: 9),
               Expanded(

@@ -50,10 +50,21 @@ class MediaKitVideoEngine implements VideoEngine {
   int? _width;
   int? _height;
   String? _pixelFormat;
+  String? _hwPixelFormat;
+  double? _videoAspect;
+  int? _videoRotation;
+  List<VideoTrackInfo> _videoTracks = const [];
+  VideoTrackInfo? _videoTrack;
   List<VideoTrackInfo> _audioTracks = const [];
   List<VideoTrackInfo> _subtitleTracks = const [];
   VideoTrackInfo? _audioTrack;
   VideoTrackInfo? _subtitleTrack;
+  String? _audioFormat;
+  int? _audioSampleRate;
+  int? _audioChannels;
+  String? _audioChannelLayout;
+  double? _audioBitrate;
+  String? _audioDevice;
   String? _error;
 
   @override
@@ -95,10 +106,20 @@ class MediaKitVideoEngine implements VideoEngine {
     _width = null;
     _height = null;
     _pixelFormat = null;
+    _hwPixelFormat = null;
+    _videoAspect = null;
+    _videoRotation = null;
+    _videoTracks = const [];
+    _videoTrack = null;
     _audioTracks = const [];
     _subtitleTracks = const [];
     _audioTrack = null;
     _subtitleTrack = null;
+    _audioFormat = null;
+    _audioSampleRate = null;
+    _audioChannels = null;
+    _audioChannelLayout = null;
+    _audioBitrate = null;
     _audioById.clear();
     _subtitleById.clear();
     _error = null;
@@ -109,12 +130,13 @@ class MediaKitVideoEngine implements VideoEngine {
         Media(
           stream.uri.toString(),
           httpHeaders: stream.headers.isEmpty ? null : stream.headers,
+          // Apply the resume position as libmpv's file-local `start` option
+          // inside media_kit's on_load hook. Calling seek() right after open()
+          // races with file loading and libmpv ends up starting from zero.
+          start: startAt != null && startAt > Duration.zero ? startAt : null,
         ),
         play: false,
       );
-      if (startAt != null && startAt > Duration.zero) {
-        await _player.seek(startAt);
-      }
       _loading = false;
       _loaded = true;
       if (_player.state.duration > Duration.zero) {
@@ -231,6 +253,25 @@ class MediaKitVideoEngine implements VideoEngine {
         _width = params.w;
         _height = params.h;
         _pixelFormat = params.pixelformat;
+        _hwPixelFormat = params.hwPixelformat;
+        _videoAspect = params.aspect;
+        _videoRotation = params.rotate;
+        _publish();
+      }),
+      _player.stream.audioParams.listen((params) {
+        _audioFormat = params.format;
+        _audioSampleRate = params.sampleRate;
+        _audioChannels = params.channelCount;
+        _audioChannelLayout = params.channels ?? params.hrChannels;
+        _publish();
+      }),
+      _player.stream.audioBitrate.listen((bitrate) {
+        _audioBitrate = bitrate;
+        _publish();
+      }),
+      _player.stream.audioDevice.listen((device) {
+        final description = device.description.trim();
+        _audioDevice = description.isEmpty ? device.name : description;
         _publish();
       }),
       _player.stream.tracks.listen((tracks) {
@@ -242,6 +283,7 @@ class MediaKitVideoEngine implements VideoEngine {
           ..addEntries(
             tracks.subtitle.map((track) => MapEntry(track.id, track)),
           );
+        _videoTracks = tracks.video.map(_videoInfo).toList(growable: false);
         _audioTracks = tracks.audio.map(_audioInfo).toList(growable: false);
         _subtitleTracks = tracks.subtitle
             .map(_subtitleInfo)
@@ -249,6 +291,7 @@ class MediaKitVideoEngine implements VideoEngine {
         _publish();
       }),
       _player.stream.track.listen((track) {
+        _videoTrack = _videoInfo(track.video);
         _audioTrack = _audioInfo(track.audio);
         _subtitleTrack = _subtitleInfo(track.subtitle);
         _publish();
@@ -262,6 +305,25 @@ class MediaKitVideoEngine implements VideoEngine {
     ]);
   }
 
+  VideoTrackInfo _videoInfo(VideoTrack track) {
+    return VideoTrackInfo(
+      id: track.id,
+      title: switch (track.id) {
+        'auto' => '自动',
+        'no' => '关闭',
+        _ => track.title,
+      },
+      language: track.language,
+      codec: track.codec,
+      fps: track.fps,
+      bitrate: track.bitrate,
+      width: track.w,
+      height: track.h,
+      decoder: track.decoder,
+      isDefault: track.isDefault,
+    );
+  }
+
   VideoTrackInfo _audioInfo(AudioTrack track) {
     return VideoTrackInfo(
       id: track.id,
@@ -273,6 +335,10 @@ class MediaKitVideoEngine implements VideoEngine {
       language: track.language,
       codec: track.codec,
       channels: track.channelscount ?? track.audiochannels,
+      bitrate: track.bitrate,
+      sampleRate: track.samplerate,
+      decoder: track.decoder,
+      isDefault: track.isDefault,
     );
   }
 
@@ -287,6 +353,8 @@ class MediaKitVideoEngine implements VideoEngine {
       language: track.language,
       codec: track.codec,
       isExternal: track.uri || track.data,
+      decoder: track.decoder,
+      isDefault: track.isDefault,
     );
   }
 
@@ -302,10 +370,21 @@ class MediaKitVideoEngine implements VideoEngine {
       width: _width,
       height: _height,
       pixelFormat: _pixelFormat,
+      hwPixelFormat: _hwPixelFormat,
+      videoAspect: _videoAspect,
+      videoRotation: _videoRotation,
+      videoTracks: _videoTracks,
+      videoTrack: _videoTrack,
       audioTracks: _audioTracks,
       subtitleTracks: _subtitleTracks,
       audioTrack: _audioTrack,
       subtitleTrack: _subtitleTrack,
+      audioFormat: _audioFormat,
+      audioSampleRate: _audioSampleRate,
+      audioChannels: _audioChannels,
+      audioChannelLayout: _audioChannelLayout,
+      audioBitrate: _audioBitrate,
+      audioDevice: _audioDevice,
       error: _error,
     );
     if (!_controller.isClosed) {

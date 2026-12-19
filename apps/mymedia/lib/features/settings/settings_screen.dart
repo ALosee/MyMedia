@@ -176,11 +176,7 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
     String? actionLabel,
     VoidCallback? onAction,
   }) {
-    context.showToast(
-      message,
-      actionLabel: actionLabel,
-      onAction: onAction,
-    );
+    context.showToast(message, actionLabel: actionLabel, onAction: onAction);
   }
 
   @override
@@ -572,38 +568,41 @@ class _ThemeOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 88,
-            height: 54,
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected ? colors.accent : colors.divider,
-                width: selected ? 1.6 : 1,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 54,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? colors.accent : colors.divider,
+                  width: selected ? 1.6 : 1,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: preview,
               ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: preview,
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? colors.text : colors.muted,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? colors.text : colors.muted,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

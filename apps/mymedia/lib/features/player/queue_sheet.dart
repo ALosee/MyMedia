@@ -84,27 +84,30 @@ class _QueueDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = math.min(400.0, MediaQuery.sizeOf(context).width * 0.42);
-    final radius = BorderRadius.horizontal(left: Radius.circular(24));
+    final radius = BorderRadius.circular(24);
     return SafeArea(
       child: Align(
         alignment: Alignment.centerRight,
-        child: SizedBox(
-          width: width,
-          height: double.infinity,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 28,
-                  offset: const Offset(-8, 0),
-                ),
-              ],
-            ),
-            child: GlassBackground(
-              borderRadius: radius,
-              child: QueuePanel(onClose: () => Navigator.of(context).pop()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+          child: SizedBox(
+            width: width,
+            height: double.infinity,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 28,
+                    offset: const Offset(-8, 0),
+                  ),
+                ],
+              ),
+              child: GlassBackground(
+                borderRadius: radius,
+                child: QueuePanel(onClose: () => Navigator.of(context).pop()),
+              ),
             ),
           ),
         ),
@@ -164,6 +167,7 @@ class QueuePanel extends ConsumerWidget {
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         borderRadius: BorderRadius.circular(10),
                         onTap: () => controller.playAt(index),
                         splashFactory: NoSplash.splashFactory,
