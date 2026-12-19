@@ -1,8 +1,9 @@
-import 'dart:convert';
+// WebDAV error mapping tests (replacing the old OpenList error tests).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mymedia/data/openlist_api.dart';
+import 'package:mymedia/data/sources/webdav_client.dart';
+import 'package:mymedia/data/source_exception.dart';
 
 void main() {
   Future<HttpServer> serve(
@@ -16,92 +17,115 @@ void main() {
       final response = request.response;
       response.statusCode = status;
       response.headers.contentType =
-          contentType ?? ContentType('application', 'json', charset: 'utf-8');
+          contentType ?? ContentType('application', 'xml', charset: 'utf-8');
       response.write(body);
       await response.close();
     });
     return server;
   }
 
-  Future<void> expectLoginError(
+  Future<void> expectListError(
     HttpServer server,
-    void Function(OpenListException error) verify,
+    void Function(SourceException error) verify,
   ) async {
-    final api = OpenListApi(baseUrl: 'http://127.0.0.1:${server.port}');
+    final client = WebDavClient(
+      baseUrl: 'http://127.0.0.1:${server.port}/dav',
+      username: 'admin',
+      password: 'wrong-password',
+    );
     try {
-      await api.login('admin', 'wrong-password');
-      fail('expected login to throw');
-    } on OpenListException catch (error) {
+      await client.list('/');
+      fail('expected list to throw');
+    } on SourceException catch (error) {
       verify(error);
     } finally {
-      api.close();
+      client.close();
       await server.close(force: true);
     }
   }
 
-  test('uses the JSON message from an OpenList error response', () async {
-    final server = await serve(
-      400,
-      jsonEncode({'code': 400, 'message': 'password is incorrect'}),
-    );
-    await expectLoginError(server, (error) {
-      expect(error.message, 'password is incorrect');
-      expect(error.statusCode, 400);
-    });
-  });
-
-  test('recovers the JSON message when the reply is served as text', () async {
-    final server = await serve(
-      400,
-      jsonEncode({'code': 400, 'message': '2FA code is required'}),
-      contentType: ContentType.text,
-    );
-    await expectLoginError(server, (error) {
-      expect(error.message, '2FA code is required');
-    });
-  });
-
-  test('explains an empty HTTP 400 instead of showing Dio text', () async {
-    final server = await serve(400, '');
-    await expectLoginError(server, (error) {
-      expect(error.message, contains('HTTP 400'));
-      expect(error.message, contains('用户名'));
-      expect(error.message, isNot(contains('RequestOptions')));
-    });
-  });
-
-  test('flags a webpage returned with HTTP 400', () async {
-    final server = await serve(
-      400,
-      '<html><body><h1>400 Bad Request</h1></body></html>',
-      contentType: ContentType.html,
-    );
-    await expectLoginError(server, (error) {
-      expect(error.message, contains('HTTP 400'));
-      expect(error.message, contains('HTML 网页'));
-    });
-  });
-
-  test('maps an HTML 404 to a path/port hint', () async {
-    final server = await serve(
-      404,
-      '<html><body>not found</body></html>',
-      contentType: ContentType.html,
-    );
-    await expectLoginError(server, (error) {
-      expect(error.statusCode, 404);
-      expect(error.message, contains('端口'));
-    });
-  });
-
-  test('keeps 401 responses as auth errors', () async {
-    final server = await serve(
-      401,
-      jsonEncode({'code': 401, 'message': 'invalid token'}),
-    );
-    await expectLoginError(server, (error) {
+  test('maps 401 to an auth error with a login hint', () async {
+    final server = await serve(401, '');
+    await expectListError(server, (error) {
       expect(error, isA<SourceAuthException>());
-      expect(error.message, 'invalid token');
+      expect(error.statusCode, 401);
+      expect(error.message, contains('HTTP 401'));
+      expect(error.message, contains('用户名'));
     });
+  });
+
+  test('maps 403 to an auth error', () async {
+    final server = await serve(403, 'Forbidden');
+    await expectListError(server, (error) {
+      expect(error, isA<SourceAuthException>());
+      expect(error.message, contains('Forbidden'));
+    });
+  });
+
+  test('maps 404 to an address and prefix hint', () async {
+    final server = await serve(404, 'Not Found');
+    await expectListError(server, (error) {
+      expect(error, isA<SourceException>());
+      expect(error, isNot(isA<SourceAuthException>()));
+      expect(error.statusCode, 404);
+      expect(error.message, contains('路径前缀'));
+    });
+  });
+
+  test('explains a server without WebDAV PROPFIND', () async {
+    final server = await serve(405, 'Method Not Allowed');
+    await expectListError(server, (error) {
+      expect(error.statusCode, 405);
+      expect(error.message, contains('PROPFIND'));
+      expect(error.message, contains('WebDAV'));
+    });
+  });
+
+  test('maps 5xx to a server error', () async {
+    final server = await serve(502, 'Bad Gateway');
+    await expectListError(server, (error) {
+      expect(error.statusCode, 502);
+      expect(error.message, contains('WebDAV 服务器错误'));
+      expect(error.message, contains('HTTP 502'));
+    });
+  });
+
+  test('flags an HTML page returned with 207', () async {
+    final server = await serve(
+      207,
+      '<!DOCTYPE html><html><body>login</body></html>',
+      contentType: ContentType.html,
+    );
+    await expectListError(server, (error) {
+      expect(error.message, contains('HTML'));
+    });
+  });
+
+  test('flags malformed XML', () async {
+    final server = await serve(207, '<multistatus><response>');
+    await expectListError(server, (error) {
+      expect(error.message, contains('无法解析'));
+    });
+  });
+
+  test('reports a refused connection without leaking Dio types', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final port = server.port;
+    await server.close(force: true);
+
+    final client = WebDavClient(
+      baseUrl: 'http://127.0.0.1:$port/dav',
+      username: 'admin',
+      password: 'secret',
+    );
+    try {
+      await client.list('/');
+      fail('expected list to throw');
+    } on SourceException catch (error) {
+      expect(error.message, contains('无法连接'));
+      expect(error.message, isNot(contains('DioException')));
+    } finally {
+      client.close();
+    }
   });
 }

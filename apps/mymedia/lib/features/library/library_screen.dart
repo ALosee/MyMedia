@@ -7,6 +7,7 @@ import '../../domain/playback.dart';
 import '../../domain/track.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
+import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
 import '../player/playlist_button.dart';
@@ -194,7 +195,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return EmptyState(
         icon: Icons.library_music_outlined,
         title: '曲库还是空的',
-        message: '连接 OpenList，选择音乐根目录，然后扫描曲库。',
+        message: '添加 WebDAV、SMB 或本地媒体源，选择音乐根目录，然后扫描曲库。',
         actionLabel: '去添加媒体源',
         onAction: () => context.go('/sources'),
       );
@@ -380,13 +381,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _queueMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(milliseconds: 1200),
-        ),
-      );
+    context.showToast(message, duration: const Duration(seconds: 2));
   }
 }

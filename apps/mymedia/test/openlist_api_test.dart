@@ -1,120 +1,145 @@
+// The old OpenList suite was replaced by WebDAV; these are the address and
+// entry mapping tests for the new WebDAV client.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mymedia/data/openlist_api.dart';
+import 'package:mymedia/data/sources/webdav_client.dart';
 import 'package:mymedia/domain/media.dart';
 
 void main() {
-  test('normalizes base urls', () {
+  test('normalizes WebDAV base urls', () {
     expect(
-      OpenListApi.normalizeBaseUrl('192.168.1.10:5244/'),
-      'http://192.168.1.10:5244',
+      WebDavClient.normalizeBaseUrl('192.168.1.10:5244/dav/'),
+      'http://192.168.1.10:5244/dav',
     );
     expect(
-      OpenListApi.normalizeBaseUrl('https://pan.example.com/'),
-      'https://pan.example.com',
+      WebDavClient.normalizeBaseUrl('https://pan.example.com/dav///'),
+      'https://pan.example.com/dav',
     );
+    expect(WebDavClient.normalizeBaseUrl('  '), '');
   });
 
-  test('resolves relative raw urls against the OpenList base url', () {
-    final uri = OpenListApi.resolveUri(
-      'http://192.168.1.10:5244',
-      '/d/Music/song.flac?sign=abc',
+  test('splits and rebuilds WebDAV addresses', () {
+    final address = WebDavAddress.fromBaseUrl(
+      'http://192.168.1.10:5006/dav/',
     );
-    expect(
-      uri.toString(),
-      'http://192.168.1.10:5244/d/Music/song.flac?sign=abc',
-    );
-  });
-
-  test('splits and rebuilds OpenList addresses', () {
-    final address = OpenListAddress.fromBaseUrl('http://192.168.1.10:5244/');
     expect(address.scheme, 'http');
     expect(address.host, '192.168.1.10');
-    expect(address.port, 5244);
-    expect(address.portText, '5244');
-    expect(address.toBaseUrl(), 'http://192.168.1.10:5244');
+    expect(address.port, 5006);
+    expect(address.path, '/dav');
+    expect(address.toBaseUrl(), 'http://192.168.1.10:5006/dav');
 
-    final https = OpenListAddress.fromBaseUrl('https://pan.example.com');
+    final https = WebDavAddress.fromBaseUrl('https://pan.example.com/dav');
     expect(https.scheme, 'https');
-    expect(https.host, 'pan.example.com');
-    expect(https.port, 443);
-    expect(https.toBaseUrl(), 'https://pan.example.com');
+    expect(https.port, isNull);
+    expect(https.path, '/dav');
+
+    final root = WebDavAddress.fromBaseUrl('http://nas.local:8080');
+    expect(root.path, '');
+    expect(root.toBaseUrl(), 'http://nas.local:8080');
   });
 
-  test('fills the OpenList default port only when the field is empty', () {
-    final lan = OpenListAddress.fromFields(
-      scheme: 'http',
-      host: ' 192.168.1.10 ',
-      port: '',
-    );
-    expect(lan.port, OpenListAddress.defaultOpenListPort);
-    expect(lan.toBaseUrl(), 'http://192.168.1.10:5244');
-
-    final proxied = OpenListAddress.fromFields(
-      scheme: 'https',
-      host: 'pan.example.com',
-      port: '',
-    );
-    expect(proxied.port, isNull);
-    expect(proxied.toBaseUrl(), 'https://pan.example.com');
-
-    final custom = OpenListAddress.fromFields(
-      scheme: 'https',
-      host: 'pan.example.com',
-      port: '8443',
-    );
-    expect(custom.toBaseUrl(), 'https://pan.example.com:8443');
-  });
-
-  test('compares endpoints without caring about host case', () {
-    final a = OpenListAddress.fromBaseUrl('http://NAS.local:5244');
-    final b = OpenListAddress.fromFields(
+  test('omits standard ports and normalizes the path prefix', () {
+    final standard = WebDavAddress.fromFields(
       scheme: 'http',
       host: 'nas.local',
-      port: '5244',
+      port: '',
+      path: 'dav/',
+    );
+    expect(standard.port, isNull);
+    expect(standard.path, '/dav');
+    expect(standard.toBaseUrl(), 'http://nas.local/dav');
+
+    final typedDefault = WebDavAddress.fromFields(
+      scheme: 'https',
+      host: 'nas.local',
+      port: '443',
+      path: '/',
+    );
+    expect(typedDefault.port, isNull);
+    expect(typedDefault.path, '');
+    expect(typedDefault.toBaseUrl(), 'https://nas.local');
+
+    final custom = WebDavAddress.fromFields(
+      scheme: 'http',
+      host: 'nas.local',
+      port: '8080',
+      path: '/webdav/',
+    );
+    expect(custom.port, 8080);
+    expect(custom.path, '/webdav');
+    expect(custom.toBaseUrl(), 'http://nas.local:8080/webdav');
+  });
+
+  test('compares endpoints case-insensitively', () {
+    final a = WebDavAddress.fromBaseUrl('http://NAS.local:5006/dav');
+    final b = WebDavAddress.fromFields(
+      scheme: 'http',
+      host: 'nas.local',
+      port: '5006',
+      path: '/dav/',
+    );
+    final c = WebDavAddress.fromFields(
+      scheme: 'http',
+      host: 'nas.local',
+      port: '5006',
+      path: '/other',
     );
     expect(a.sameEndpoint(b), isTrue);
-    expect(
-      a.sameEndpoint(
-        OpenListAddress.fromFields(
-          scheme: 'http',
-          host: 'nas.local',
-          port: '5254',
-        ),
-      ),
-      isFalse,
+    expect(a.sameEndpoint(c), isFalse);
+  });
+
+  test('builds encoded paths under the base prefix', () {
+    final client = WebDavClient(
+      baseUrl: 'http://nas.local:5006/dav',
+      username: 'alice',
+      password: 'secret',
     );
+    addTearDown(client.close);
+
+    expect(
+      client.uriFor('/Music/Album A/song.flac').toString(),
+      'http://nas.local:5006/dav/Music/Album%20A/song.flac',
+    );
+    expect(
+      client.uriFor('/Music/Album A', directory: true).toString(),
+      'http://nas.local:5006/dav/Music/Album%20A/',
+    );
+    expect(client.uriFor('/', directory: true).toString(), 'http://nas.local:5006/dav/');
+    expect(
+      client.uriFor('/', directory: true).pathSegments,
+      ['dav', ''],
+    );
+    expect(client.authHeaders['Authorization'], startsWith('Basic '));
   });
 
-  test('maps OpenList entries to media items', () {
-    final entry = OpenListEntry.fromJson({
-      'name': '01 - 夜航.flac',
-      'is_dir': false,
-      'size': '12345',
-      'modified': '2026-01-01 10:00:00',
-    });
-    final item = entry.toMediaItem('acc', '/Music/Midnight Cinema');
+  test('maps WebDAV entries to media items', () {
+    final folder = WebDavEntry(name: 'Music', path: '/Music', isDir: true)
+        .toMediaItem('acc');
+    expect(folder.type, MediaType.folder);
+    expect(folder.id, isNotEmpty);
+    expect(folder.name, 'Music');
+    expect(folder.path, '/Music');
 
-    expect(item.path, '/Music/Midnight Cinema/01 - 夜航.flac');
-    expect(item.type, MediaType.audio);
-    expect(item.size, 12345);
-    expect(item.mtime, DateTime(2026, 1, 1, 10));
-  });
+    final audio = WebDavEntry(
+      name: 'song.flac',
+      path: '/Music/song.flac',
+      isDir: false,
+      size: 42,
+    ).toMediaItem('acc');
+    expect(audio.type, MediaType.audio);
+    expect(audio.size, 42);
 
-  test('maps directories, audio and video extensions', () {
-    final folder = OpenListEntry.fromJson({
-      'name': 'Midnight Cinema',
-      'is_dir': 1,
-    });
-    final video = OpenListEntry.fromJson({
-      'name': 'Film.2026.2160p.HEVC.mkv',
-      'is_dir': false,
-      'size': '9876543210',
-    });
-    final text = OpenListEntry.fromJson({'name': 'cover.jpg', 'is_dir': false});
+    final video = WebDavEntry(
+      name: 'movie.mkv',
+      path: '/Movies/movie.mkv',
+      isDir: false,
+    ).toMediaItem('acc');
+    expect(video.type, MediaType.video);
 
-    expect(folder.toMediaItem('acc', '/Music').type, MediaType.folder);
-    expect(video.toMediaItem('acc', '/Movies').type, MediaType.video);
-    expect(video.toMediaItem('acc', '/Movies').size, 9876543210);
-    expect(text.toMediaItem('acc', '/Music').type, MediaType.unknown);
+    final other = WebDavEntry(
+      name: 'cover.jpg',
+      path: '/Music/cover.jpg',
+      isDir: false,
+    ).toMediaItem('acc');
+    expect(other.type, MediaType.unknown);
   });
 }

@@ -81,6 +81,17 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('/'),
   );
+  static const VerificationMeta _configJsonMeta = const VerificationMeta(
+    'configJson',
+  );
+  @override
+  late final GeneratedColumn<String> configJson = GeneratedColumn<String>(
+    'config_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -114,6 +125,7 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
     username,
     rootPath,
     videoRootPath,
+    configJson,
     createdAt,
     lastConnectedAt,
   ];
@@ -177,6 +189,12 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
         ),
       );
     }
+    if (data.containsKey('config_json')) {
+      context.handle(
+        _configJsonMeta,
+        configJson.isAcceptableOrUnknown(data['config_json']!, _configJsonMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -229,6 +247,10 @@ class $SourcesTable extends Sources with TableInfo<$SourcesTable, SourceRow> {
         DriftSqlType.string,
         data['${effectivePrefix}video_root_path'],
       )!,
+      configJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}config_json'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -254,6 +276,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
   final String? username;
   final String rootPath;
   final String videoRootPath;
+  final String? configJson;
   final DateTime createdAt;
   final DateTime? lastConnectedAt;
   const SourceRow({
@@ -264,6 +287,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     this.username,
     required this.rootPath,
     required this.videoRootPath,
+    this.configJson,
     required this.createdAt,
     this.lastConnectedAt,
   });
@@ -281,6 +305,9 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     }
     map['root_path'] = Variable<String>(rootPath);
     map['video_root_path'] = Variable<String>(videoRootPath);
+    if (!nullToAbsent || configJson != null) {
+      map['config_json'] = Variable<String>(configJson);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || lastConnectedAt != null) {
       map['last_connected_at'] = Variable<DateTime>(lastConnectedAt);
@@ -301,6 +328,9 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           : Value(username),
       rootPath: Value(rootPath),
       videoRootPath: Value(videoRootPath),
+      configJson: configJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(configJson),
       createdAt: Value(createdAt),
       lastConnectedAt: lastConnectedAt == null && nullToAbsent
           ? const Value.absent()
@@ -321,6 +351,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       username: serializer.fromJson<String?>(json['username']),
       rootPath: serializer.fromJson<String>(json['rootPath']),
       videoRootPath: serializer.fromJson<String>(json['videoRootPath']),
+      configJson: serializer.fromJson<String?>(json['configJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastConnectedAt: serializer.fromJson<DateTime?>(json['lastConnectedAt']),
     );
@@ -336,6 +367,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       'username': serializer.toJson<String?>(username),
       'rootPath': serializer.toJson<String>(rootPath),
       'videoRootPath': serializer.toJson<String>(videoRootPath),
+      'configJson': serializer.toJson<String?>(configJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastConnectedAt': serializer.toJson<DateTime?>(lastConnectedAt),
     };
@@ -349,6 +381,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     Value<String?> username = const Value.absent(),
     String? rootPath,
     String? videoRootPath,
+    Value<String?> configJson = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> lastConnectedAt = const Value.absent(),
   }) => SourceRow(
@@ -359,6 +392,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     username: username.present ? username.value : this.username,
     rootPath: rootPath ?? this.rootPath,
     videoRootPath: videoRootPath ?? this.videoRootPath,
+    configJson: configJson.present ? configJson.value : this.configJson,
     createdAt: createdAt ?? this.createdAt,
     lastConnectedAt: lastConnectedAt.present
         ? lastConnectedAt.value
@@ -375,6 +409,9 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
       videoRootPath: data.videoRootPath.present
           ? data.videoRootPath.value
           : this.videoRootPath,
+      configJson: data.configJson.present
+          ? data.configJson.value
+          : this.configJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastConnectedAt: data.lastConnectedAt.present
           ? data.lastConnectedAt.value
@@ -392,6 +429,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           ..write('username: $username, ')
           ..write('rootPath: $rootPath, ')
           ..write('videoRootPath: $videoRootPath, ')
+          ..write('configJson: $configJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastConnectedAt: $lastConnectedAt')
           ..write(')'))
@@ -407,6 +445,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
     username,
     rootPath,
     videoRootPath,
+    configJson,
     createdAt,
     lastConnectedAt,
   );
@@ -421,6 +460,7 @@ class SourceRow extends DataClass implements Insertable<SourceRow> {
           other.username == this.username &&
           other.rootPath == this.rootPath &&
           other.videoRootPath == this.videoRootPath &&
+          other.configJson == this.configJson &&
           other.createdAt == this.createdAt &&
           other.lastConnectedAt == this.lastConnectedAt);
 }
@@ -433,6 +473,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
   final Value<String?> username;
   final Value<String> rootPath;
   final Value<String> videoRootPath;
+  final Value<String?> configJson;
   final Value<DateTime> createdAt;
   final Value<DateTime?> lastConnectedAt;
   final Value<int> rowid;
@@ -444,6 +485,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     this.username = const Value.absent(),
     this.rootPath = const Value.absent(),
     this.videoRootPath = const Value.absent(),
+    this.configJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -456,6 +498,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     this.username = const Value.absent(),
     this.rootPath = const Value.absent(),
     this.videoRootPath = const Value.absent(),
+    this.configJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -470,6 +513,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     Expression<String>? username,
     Expression<String>? rootPath,
     Expression<String>? videoRootPath,
+    Expression<String>? configJson,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastConnectedAt,
     Expression<int>? rowid,
@@ -482,6 +526,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
       if (username != null) 'username': username,
       if (rootPath != null) 'root_path': rootPath,
       if (videoRootPath != null) 'video_root_path': videoRootPath,
+      if (configJson != null) 'config_json': configJson,
       if (createdAt != null) 'created_at': createdAt,
       if (lastConnectedAt != null) 'last_connected_at': lastConnectedAt,
       if (rowid != null) 'rowid': rowid,
@@ -496,6 +541,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     Value<String?>? username,
     Value<String>? rootPath,
     Value<String>? videoRootPath,
+    Value<String?>? configJson,
     Value<DateTime>? createdAt,
     Value<DateTime?>? lastConnectedAt,
     Value<int>? rowid,
@@ -508,6 +554,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
       username: username ?? this.username,
       rootPath: rootPath ?? this.rootPath,
       videoRootPath: videoRootPath ?? this.videoRootPath,
+      configJson: configJson ?? this.configJson,
       createdAt: createdAt ?? this.createdAt,
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
       rowid: rowid ?? this.rowid,
@@ -538,6 +585,9 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
     if (videoRootPath.present) {
       map['video_root_path'] = Variable<String>(videoRootPath.value);
     }
+    if (configJson.present) {
+      map['config_json'] = Variable<String>(configJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -560,6 +610,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRow> {
           ..write('username: $username, ')
           ..write('rootPath: $rootPath, ')
           ..write('videoRootPath: $videoRootPath, ')
+          ..write('configJson: $configJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
           ..write('rowid: $rowid')
@@ -4203,6 +4254,7 @@ typedef $$SourcesTableCreateCompanionBuilder = SourcesCompanion Function({
   Value<String?> username,
   Value<String> rootPath,
   Value<String> videoRootPath,
+  Value<String?> configJson,
   Value<DateTime> createdAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> rowid,
@@ -4215,6 +4267,7 @@ typedef $$SourcesTableUpdateCompanionBuilder = SourcesCompanion Function({
   Value<String?> username,
   Value<String> rootPath,
   Value<String> videoRootPath,
+  Value<String?> configJson,
   Value<DateTime> createdAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> rowid,
@@ -4261,6 +4314,11 @@ class $$SourcesTableFilterComposer
 
   ColumnFilters<String> get videoRootPath => $composableBuilder(
     column: $table.videoRootPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get configJson => $composableBuilder(
+    column: $table.configJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4319,6 +4377,11 @@ class $$SourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get configJson => $composableBuilder(
+    column: $table.configJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -4359,6 +4422,11 @@ class $$SourcesTableAnnotationComposer
 
   GeneratedColumn<String> get videoRootPath => $composableBuilder(
     column: $table.videoRootPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get configJson => $composableBuilder(
+    column: $table.configJson,
     builder: (column) => column,
   );
 
@@ -4406,6 +4474,7 @@ class $$SourcesTableTableManager
                 Value<String?> username = const Value.absent(),
                 Value<String> rootPath = const Value.absent(),
                 Value<String> videoRootPath = const Value.absent(),
+                Value<String?> configJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4417,6 +4486,7 @@ class $$SourcesTableTableManager
                 username: username,
                 rootPath: rootPath,
                 videoRootPath: videoRootPath,
+                configJson: configJson,
                 createdAt: createdAt,
                 lastConnectedAt: lastConnectedAt,
                 rowid: rowid,
@@ -4430,6 +4500,7 @@ class $$SourcesTableTableManager
                 Value<String?> username = const Value.absent(),
                 Value<String> rootPath = const Value.absent(),
                 Value<String> videoRootPath = const Value.absent(),
+                Value<String?> configJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4441,6 +4512,7 @@ class $$SourcesTableTableManager
                 username: username,
                 rootPath: rootPath,
                 videoRootPath: videoRootPath,
+                configJson: configJson,
                 createdAt: createdAt,
                 lastConnectedAt: lastConnectedAt,
                 rowid: rowid,

@@ -18,17 +18,17 @@ class SecureTokenStore {
 
   static const _tmdbTokenKey = 'mymedia.tmdb.token';
 
-  String _key(String sourceId) => 'mymedia.source.$sourceId.token';
+  String _key(String sourceId) => 'mymedia.source.$sourceId.secret';
 
-  Future<void> saveToken(String sourceId, String token) {
-    return _storage.write(key: _key(sourceId), value: token);
+  Future<void> saveSecret(String sourceId, String secret) {
+    return _storage.write(key: _key(sourceId), value: secret);
   }
 
-  Future<String?> readToken(String sourceId) {
+  Future<String?> readSecret(String sourceId) {
     return _storage.read(key: _key(sourceId));
   }
 
-  Future<void> deleteToken(String sourceId) {
+  Future<void> deleteSecret(String sourceId) {
     return _storage.delete(key: _key(sourceId));
   }
 

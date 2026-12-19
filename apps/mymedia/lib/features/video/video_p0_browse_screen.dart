@@ -11,7 +11,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'video_play_request.dart';
 
-/// P0 diagnostic browser: lists real OpenList directories and opens one video
+/// P0 diagnostic browser: lists real source directories and opens one video
 /// with the media_kit engine. It deliberately stays outside the app shell so
 /// the player gets the full window.
 class VideoP0BrowseScreen extends ConsumerStatefulWidget {
@@ -58,7 +58,7 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
         child: Column(
           children: [
             PageTopBar(
-              title: source == null ? '视频 P0' : '视频 P0 · ${source.label}',
+              title: source == null ? '目录浏览' : '目录浏览 · ${source.label}',
               onBack: () {
                 if (context.canPop()) {
                   context.pop();
@@ -88,7 +88,7 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'P0 验证：直接浏览 OpenList 目录，点视频验证 raw_url、请求头、'
+                      'P0 验证：直接浏览媒体源目录，点视频验证解析地址、请求头、'
                       'seek、音轨/字幕轨。只显示文件夹和视频文件。',
                       style: TextStyle(
                         fontSize: 11,
@@ -259,7 +259,7 @@ class _PathBar extends StatelessWidget {
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => onOpen(),
             decoration: const InputDecoration(
-              labelText: 'OpenList 目录',
+              labelText: '媒体源目录',
               hintText: '/Movies',
               prefixIcon: Icon(Icons.folder_open_rounded, size: 19),
               isDense: true,

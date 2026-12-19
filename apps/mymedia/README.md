@@ -1,26 +1,27 @@
-# MyMedia · M0 骨架
+# MyMedia · 个人跨端媒体播放器
 
-音乐优先的跨端个人媒体播放器骨架。当前只接 **OpenList**，先把系统架构、曲库、播放和 UI 跑通；视频播放与各家网盘直连后置。
+音乐优先的跨端个人媒体播放器。支持 **WebDAV**、**SMB / CIFS** 与**本地目录**三类媒体源，统一索引到曲库和视频库；OpenList / Alist 可通过其标准 WebDAV 入口（通常是 `/dav`）接入。
 
 - Flutter 3.50 / Dart 3.14
 - 四端工程：Android / macOS / Windows / Linux
 - 播放：just_audio；桌面 Windows/Linux 走 media_kit（libmpv）
 - 曲库：drift / SQLite
-- 源：OpenList HTTP API（登录、列目录、raw_url、Bearer 回退）
-- UI：深色影院风 + 浅色主题、响应式、Now Playing / 队列 / LRC 歌词
+- 媒体源：WebDAV（PROPFIND / Basic 认证）、SMB2/3（`dart_smb2` + 本地 HTTP Range 桥接）、本地目录（`file://`）
+- 源管理：按「网络存储 / 本地存储 / 内置」分组；添加/编辑在手机为底部表单抽屉，桌面为右侧抽屉；扫描进度同样使用自适应面板
+- UI：深色影院风 + 浅色主题、响应式、Now Playing / 队列 / LRC 歌词，主要按钮统一使用 FlClash 式弹簧按压
 
 ## 当前验证状态
 
 | 项 | 状态 |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | 73 个测试通过 |
+| `flutter test` | 117 个测试通过 |
 | macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
 | macOS debug 构建 | 通过 |
 | macOS 启动 | 通过（Impeller / Metal） |
 | macOS 媒体控制 | 已接入 audio_service Now Playing 与遥控命令（按钮待人工确认） |
-| OpenList 协议 | 本地 mock 覆盖登录、Bearer 回退、列目录、raw_url |
-| 真实 OpenList 实例 | 视频 P0 已在 Android 真机通过；音乐曲库联调待做 |
+| WebDAV / 本地源 | 本地 mock 覆盖 PROPFIND、重定向、错误映射、Range 桥接、本地目录与路径安全 |
+| 真实 WebDAV / SMB / 本地源 | 本地源与 mock 已测；真实 NAS 实例待联调 |
 | Android debug 构建 | 通过（debug APK 178MB，全 ABI，不代表 release 包体） |
 | Android release split | arm64 23.1MB / armeabi-v7a 20.9MB / x86_64 24.3MB |
 | Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
@@ -30,7 +31,7 @@
 | 视频 P0 · macOS 构建/启动 | 通过（media_kit 已初始化） |
 | 视频 P0 · macOS 演示视频 | 通过（本地 H.264 + AAC，画面正常） |
 | 视频 P0 · Android release split | 通过（arm64 37.4MB / v7a 34.6MB / x86_64 42.2MB） |
-| 视频 P0 · 真实 OpenList 播放 | Android 通过；macOS 待验证 |
+| 视频 P0 · 真实远程源播放 | 待 WebDAV / SMB 真机联调 |
 | 视频 P1 · 视频库（电影 / 剧集） | Widget test 通过；待人工走查 |
 | 视频 P1 · 扫描 / 续播 / 继续观看 | 已实现；待真机走查 |
 | 视频 P1 · TMDB 刮削 | API / 服务单测通过；待真实 Key 走查 |
@@ -41,7 +42,7 @@
 
 - 四端 Flutter 工程与响应式 shell（NavigationRail / NavigationBar）
 - 领域层：`MediaSource`、`StreamInfo`、`Track`、`AudioEngine`、`Lyrics`
-- OpenList 源：登录（含 OTP）、列目录、`raw_url`、Bearer 回退、URL 解析缓存
+- 媒体源适配层：`SourceAdapter` 注册表 + WebDAV / SMB / 本地目录适配器；凭据存钥匙串，源专属选项存 `config_json`
 - 演示源：6 首内置曲目 + 10 秒生成 WAV + 内置 LRC，无需账号即可看 UI/播放器
 - 曲库：扫描、增量 upsert、曲目/专辑/艺术家三个 Tab（曲目置首）、搜索、收藏
 - 曲目页提供「播放全部」（跟随当前搜索和艺术家筛选）；移动端把它放在 Tab 行右侧，列表底部以浮动导航为基准留出间距，不再贴底
@@ -59,7 +60,7 @@
 - 移动端底部导航为悬浮胶囊：按压整体放大，选中透镜按弹簧移动，拖动时跟随手指并按速度拉伸、刹车压缩，越界走橡皮筋，松手按 100ms 速度投影提交；跨项有触感反馈
 - 迷你播放器为带圆角、左右留白和阴影的浮动条，与底部导航保持间距；播放进度贴在卡片顶部
 - 曲目右侧更多菜单复用同一套液态玻璃菜单，提供「立即播放 / 下一首播放 / 加入队列」，靠近屏幕底部时自动向上展开
-- 媒体源卡片的更多按钮改为无底色图标按钮，并与状态 tag 留出间距；移动端「添加 OpenList」与页面标题同行放在右侧
+- 媒体源按「网络存储 / 本地存储 / 内置」分组；卡片展示类型标签、来源位置、上次连接时间与索引数量；「添加媒体源」为弹簧按钮
 - 更多菜单按 prism_ui 的 platter 时序从按钮本体展开：小液滴在弹簧中长大，圆角先撑成胶囊再收成菜单，带 FlClash 的 dip 起伏和内容模糊；按钮图标随液滴收缩淡出，最终卡片覆盖按钮原位置。展开时按钮液滴与卡片通过 goo 颈部融合；玻璃开启时卡片为 BackdropFilter 磨砂 + 半透明染色 + 高光描边，关闭时为实色。按压整体放大；手指拖出卡片边缘才以橡皮筋跟随并回弹；按住可在菜单行之间滑动选择；媒体源卡片复用该组件；点击菜单外空白会在 pointer down 时立即开始收起动画，不再等 tap 确认，但保留收起过渡
 - 曲库 Tab 行固定高度，切换「曲目 / 专辑 / 艺术家」时右侧「播放全部」显隐不会让胶囊上下抖动
 - 首页标题栏固定为页面同色（参考 FlClash PrismScaffold，主体在标题栏下方滚动，不再有半透明色带），标题位置与其他页面一致；右上角改为播放列表按钮
@@ -67,7 +68,7 @@
 - 卡片/菜单/导航栏移除明显描边，改用表面色与阴影区分层级
 - 动效参数与交互节奏参考 FlClash 的 prism_ui（GPL-3.0），按行为在本项目内重写，未引入其代码依赖；玻璃使用 Flutter `BackdropFilter` 与自绘 goo 路径近似，不是其自定义 shader
 - 自定义右侧边缘滚动条，顶部从标题栏下方开始，滚动到顶时停在顶部；页面标题统一为 24px 且不再带副标题
-- 详情页返回按钮避开 macOS 红绿灯；添加 OpenList 在移动端为底部表单抽屉（可拖动收起、点空白不关闭），桌面端仍为居中对话框
+- 详情页返回按钮避开 macOS 红绿灯；添加/编辑媒体源在移动端为底部表单抽屉（点空白不关闭），桌面端为右侧滑出抽屉；扫描进度同样使用自适应面板；主要按钮、播放器控制与播放页按钮统一使用 FlClash 式弹簧按压
 - Android 启动时请求通知权限；macOS 使用 legacy Keychain，不依赖 provisioning profile 或 Keychain Sharing entitlement
 - Android release 通过 `res/raw/keep.xml` 保留 audio_service 的播放控制图标，避免资源裁剪后通知栏无法创建
 - macOS 标题栏已融入内容区，顶部不再保留独立空白栏
@@ -121,7 +122,7 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 
 ## 演示媒体
 
-内置一个「演示媒体」源，同时包含 3 张演示专辑（6 首）和一个示例视频，无需账号、OpenList 或网络。
+内置一个「演示媒体」源，同时包含 3 张演示专辑（6 首）和一个示例视频，无需账号或网络。
 
 音频：
 
@@ -138,20 +139,23 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 
 演示音频是生成的正弦和弦 WAV；演示视频是随包内置的 12 秒 Sintel 预告片片段（854×480，H.264 + AAC，约 820KB）。来源与许可见 [assets/videos/ATTRIBUTION.md](assets/videos/ATTRIBUTION.md)。
 
-## 接入 OpenList
+## 接入媒体源
 
-1. 在 NAS / VPS / Docker 上部署 OpenList；
-2. 进入「媒体源」→「添加 OpenList」；
-3. 填地址（例如 `http://192.168.1.10:5244`）、用户名、密码、可选 OTP、音乐根目录（例如 `/Music`）；
-4. 点「连接并保存」；成功后回到媒体源页点「扫描全部」（会依次扫描音频、视频，并按需调用 TMDB）；
-5. 曲库页播放；曲目右侧菜单可设置「下一首播放」或「加入队列」；标题/封面等元数据会在首次播放时自动读取。
+进入「媒体源」→「添加媒体源」，选择类型：
+
+- **WebDAV**：填协议（http / https）、IP 或域名、端口（留空则 http 80 / https 443）、路径前缀（Alist / OpenList 通常填 `/dav`，Nextcloud 等通常为 `/remote.php/dav/files/<用户名>`）、用户名与密码；自签名 HTTPS 可打开「忽略证书错误」。保存前会执行一次 PROPFIND 深度 1 验证。
+- **SMB / CIFS**：填主机地址、共享名（可点「列出共享」从服务器读取）、用户名（留空为访客/匿名）、密码、可选域；保存前会验证共享和凭据。播放时由应用内回环 HTTP 服务把 SMB 文件按 Range 转发给播放器，seek 与流式播放和普通 HTTP 一致。
+- **本地目录**：填本机路径，或点「浏览」选择目录（macOS 已加入 user-selected 只读沙盒权限）。Android 上通过共享存储读取媒体文件，首次保存会请求音频/视频读取权限。
+
+每种类型都可以分别设置「音乐根目录」和「视频根目录」（本地源下是相对所选目录的子目录，留空或 `/` 表示整个目录）。
 
 说明：
 
-- 账号密码只用于换取 token；token 存系统钥匙串，不写入数据库。
-- 百度网盘、联通沃盘等通过 OpenList 的驱动间接支持，App 不做各家直连。
-- 自建 OpenList 常用 HTTP，所以 Android/macOS 已允许明文 HTTP；正式环境建议 HTTPS。
-- OpenList 的 `Authorization` 先用原始 token，若返回 401 会自动重试 `Bearer <token>`。
+- 密码等凭据保存在系统钥匙串（`SecureTokenStore`），只写入 `sources` 表的非敏感字段；不同源的专属选项（SMB 共享名/域、WebDAV 忽略证书）以 JSON 存在 `config_json`。
+- 从旧版本升级时，数据库 v5 迁移会移除旧的 OpenList 源及其索引（OpenList 登录 token 不能当 WebDAV 密码复用），重新按 WebDAV 添加即可；旧 OpenList import 路径保留为 deprecated shim。
+- WebDAV 直链会把 Basic 认证头交给播放器（just_audio / libmpv 均支持）；自建服务常用 HTTP，Android/macOS 已允许明文 HTTP，正式环境建议 HTTPS。
+- SMB 使用 `dart_smb2`，其构建钩子会在首次构建时下载并校验 libsmb2 原生库（需网络）；也可在 `hooks.user_defines.dart_smb2.libsmb2` 指向本地副本。
+- 「扫描全部」依次扫描音频、视频，并按需调用 TMDB 刮削；单项扫描在卡片「更多」菜单里。
 
 ## 视频 P1（当前）
 
@@ -185,27 +189,27 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 
 P0 技术验证通路仍然保留，用来确认 media_kit（libmpv）能否作为四端视频内核。
 
-入口：媒体源页 → OpenList 卡片「更多」→「浏览原始目录（P0）」。演示媒体不再单独暴露原始目录。
+入口：媒体源页 → 卡片「更多」→「浏览原始目录（P0）」。演示媒体不再单独暴露原始目录。
 
 流程：
 
-1. 输入 OpenList 目录（例如 `/Movies`），点「打开」；
+1. 输入媒体源目录（例如 `/Movies`），点「打开」；
 2. 点任意视频文件；
 3. 播放页右上角显示 P0 诊断：源 host、是否注入鉴权头、解析耗时、首帧耗时、分辨率、像素格式、音轨 / 字幕轨；
 4. 底部可播放 / 暂停、±10 秒、拖动 seek、切换倍速、音轨和字幕轨。
 
-先用内置「Sintel」确认本机解码和画面输出，再用真实 OpenList 样本逐项验证：
+先用内置「Sintel」确认本机解码和画面输出，再用真实 WebDAV / SMB / 本地样本逐项验证：
 
 - 1080p H.264 MP4（基础）；
 - 4K HEVC 10bit MKV（硬解/软解）；
 - 多音轨 + 内嵌 ASS 字幕；
 - 20GB 以上 remux（seek 和弱网缓冲）；
-- OpenList Web Proxy 与直链两种 `raw_url`（鉴权头、链接过期）。
+- WebDAV 带 Basic 认证头的直链与 SMB 回环桥接（鉴权、Range seek）。
 
 当前实现说明：
 
 - 视频引擎是 `MediaKitVideoEngine`，UI 只依赖 `VideoEngine` 接口；
-- 演示视频通过 `DemoSource` 的视频分支走完整的 `list → resolve → StreamInfo` 路径，和 OpenList 行为一致；
+- 演示视频通过 `DemoSource` 的视频分支走完整的 `list → resolve → StreamInfo` 路径，和其他媒体源行为一致；
 - 进入视频时会暂停音乐，并切换到 movie 音频会话；
 - 诊断面板提供「用软件解码重开」，用于区分 macOS 硬解问题和纹理渲染问题；
 - P1 已加入进度表、续播和继续观看；外挂字幕编码、PiP、原生全屏仍是后续；
@@ -217,7 +221,7 @@ P0 技术验证通路仍然保留，用来确认 media_kit（libmpv）能否作�
 lib/
   app/        bootstrap、router、shell、providers
   domain/     纯 Dart 模型与接口
-  data/       OpenList、demo、drift DB、metadata、lyrics
+  data/       sources/（WebDAV、SMB、本地目录适配器）、demo、drift DB、metadata、lyrics
   playback/   JustAudioEngine
   features/   home / library / player / sources / settings
   ui/         设计 token、主题、通用组件
@@ -234,7 +238,7 @@ lib/
 
 - [x] 四端 Flutter 工程
 - [x] 领域接口与分层
-- [x] OpenList 登录 / 列目录 / raw_url / Bearer 回退
+- [x] WebDAV（PROPFIND / Basic / 重定向）、SMB（dart_smb2 + HTTP Range 桥接）、本地目录源
 - [x] 本地 mock 网络测试
 - [x] drift 曲库 + 演示数据 + 扫描
 - [x] just_audio 播放 + 队列 / 随机 / 循环
@@ -244,12 +248,12 @@ lib/
 - [x] 无 Ink 水波纹；Tab 切页即时；播放器 / 详情场景动画
 - [x] analyze / test / macOS 构建与启动
 - [x] Android debug + release split 构建
-- [ ] 真实 OpenList 设备联调
+- [ ] 真实 WebDAV / SMB 设备联调
 - [x] Android 通知权限运行时请求
 - [x] Android 17 真机验证通知栏三键与后台播放
 - [ ] Android 真机锁屏 / 耳机键 / 蓝牙测试
 - [ ] Windows / Linux MPRIS / SMTC
-- [x] 视频 P0 通路（media_kit + OpenList 目录浏览 + 诊断播放页）
+- [x] 视频 P0 通路（media_kit + 媒体源目录浏览 + 诊断播放页）
 - [x] 视频 P0 演示视频（macOS 本地 H.264 + AAC 播放正常）
 - [ ] 视频 P0 真实样本验证（4K HEVC / ASS / 多音轨 / seek）
 - [x] 视频 P1 基础（视频库、电影 / 剧集分类、扫描、续播 / 继续观看、视频根目录）
@@ -267,13 +271,13 @@ lib/
 - M4A 的 moov 在文件尾部时，远程标签解析可能失败，会回退文件名。
 - LRC 目前按 UTF-8 读取，GBK 歌词可能乱码。
 - 播放列表表已建，UI 未做。
-- 本地文件选择器未做；本地播放目前只有演示源。
-- 没有在真实 OpenList 实例上跑过；mock 只验证协议形状。
+- 本地目录源在 Android 上需手动输入可访问的路径（系统 SAF 的 `content://` 目录尚不支持）；iOS 目录选择与书签持久化未做。
+- WebDAV / SMB 仅在本地 mock / 单元测试验证；真实 NAS、不同 WebDAV 服务端（Nextcloud、群晖、Alist）仍需真机联调。
 - `sqlite3_flutter_libs` 经 drift_flutter 传递依赖，已被标记 EOL；drift 使用 sqlite3 native assets。
 
 ## 下一步
 
-1. 拿一个真实 OpenList 实例跑 M0：登录 → 扫描 → 播放 → 401 刷新 → LRC；
+1. 拿真实 WebDAV / SMB 实例联调：验证 → 扫描 → 播放 → seek → 歌词；
 2. Android 真机：锁屏、耳机键、蓝牙、厂商省电策略；
 3. 决定是否在 M1 把桌面媒体会话换成 audio_service + MPRIS/SMTC；
 4. 进入 M1：播放列表、批量元数据、封面缓存、错误态与弱网优化。

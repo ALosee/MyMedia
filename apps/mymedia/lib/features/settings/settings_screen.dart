@@ -9,6 +9,7 @@ import '../../data/update_service.dart';
 import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
+import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
 import 'theme_controller.dart';
 
@@ -164,18 +165,22 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
       setState(() => _checking = false);
       _showMessage(
         error is UpdateException ? error.message : '检查更新失败，请稍后再试',
-        action: SnackBarAction(
-          label: '打开发布页',
-          onPressed: () => _openUrl(context, '$githubRepoUrl/releases'),
-        ),
+        actionLabel: '打开发布页',
+        onAction: () => _openUrl(context, '$githubRepoUrl/releases'),
       );
     }
   }
 
-  void _showMessage(String message, {SnackBarAction? action}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), action: action));
+  void _showMessage(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    context.showToast(
+      message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
   @override
@@ -252,11 +257,17 @@ class _UpdateDialogState extends ConsumerState<_UpdateDialog> {
       if (!mounted) return;
       final opened = await service.openInstaller(path);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+      final toasts = ref.read(toastControllerProvider);
       Navigator.of(context).pop();
-      messenger.showSnackBar(
-        SnackBar(content: Text(opened ? '安装包已打开，请按系统提示完成安装' : '安装包已下载到 $path')),
-      );
+      if (opened) {
+        toasts.show(title: '安装包已打开', detail: '请按系统提示完成安装');
+      } else {
+        toasts.show(
+          title: '安装包已下载',
+          detail: path,
+          duration: const Duration(seconds: 6),
+        );
+      }
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) {
         if (mounted) Navigator.of(context).pop();
@@ -389,9 +400,7 @@ Future<void> _openUrl(BuildContext context, String url) async {
     opened = false;
   }
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('无法打开链接：$url')));
+    context.showToast('无法打开链接', detail: url);
   }
 }
 
@@ -736,9 +745,7 @@ Future<void> _showTmdbDialog(BuildContext context, bool hasToken) async {
     builder: (_) => _TmdbTokenDialog(hasToken: hasToken),
   );
   if (saved == true && context.mounted) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('TMDB 配置已更新')));
+    context.showToast('TMDB 配置已更新');
   }
 }
 
@@ -773,12 +780,9 @@ class _TmdbTokenDialogState extends ConsumerState<_TmdbTokenDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '保存失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
+      context.showToast(
+        '保存失败',
+        detail: error.toString().replaceFirst('Exception: ', ''),
       );
     }
   }
@@ -793,12 +797,9 @@ class _TmdbTokenDialogState extends ConsumerState<_TmdbTokenDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '清除失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
+      context.showToast(
+        '清除失败',
+        detail: error.toString().replaceFirst('Exception: ', ''),
       );
     }
   }

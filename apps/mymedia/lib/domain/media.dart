@@ -1,6 +1,11 @@
 enum MediaType { audio, video, image, folder, unknown }
 
-enum SourceKind { demo, openList, local, webdav }
+/// The storage technologies the app can read from.
+///
+/// Each kind has its own adapter in `data/sources/` and its own form in
+/// `features/sources/`. Adding a source type means adding a value here, an
+/// adapter to `sourceAdapters`, and a form branch.
+enum SourceKind { demo, webdav, local, smb }
 
 /// A single entry returned by a [MediaSource].
 class MediaItem {

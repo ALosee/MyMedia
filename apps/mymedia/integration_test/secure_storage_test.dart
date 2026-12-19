@@ -5,14 +5,14 @@ import 'package:mymedia/data/secure_token_store.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('macOS legacy keychain writes and reads a token', (tester) async {
+  testWidgets('macOS legacy keychain writes and reads a secret', (tester) async {
     final store = SecureTokenStore();
     const sourceId = 'mymedia-keychain-smoke-test';
 
-    await store.saveToken(sourceId, 'token-value');
-    expect(await store.readToken(sourceId), 'token-value');
+    await store.saveSecret(sourceId, 'secret-value');
+    expect(await store.readSecret(sourceId), 'secret-value');
 
-    await store.deleteToken(sourceId);
-    expect(await store.readToken(sourceId), isNull);
+    await store.deleteSecret(sourceId);
+    expect(await store.readSecret(sourceId), isNull);
   });
 }

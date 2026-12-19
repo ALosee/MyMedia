@@ -1,21 +1,26 @@
-import 'dart:async';
-
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
-import '../../domain/scan.dart';
+import '../../core/formatters.dart';
+import '../../domain/media.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
 import '../../domain/video.dart';
+import '../../ui/adaptive_panel.dart';
+import '../../ui/form_buttons.dart';
 import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
+import '../../ui/spring_buttons.dart';
 import '../../ui/spring_menu.dart';
 import '../../ui/theme.dart';
+import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
-import 'openlist_source_dialog.dart';
 import 'source_controller.dart';
+import 'source_editor_panel.dart';
+import 'source_scan_panel.dart';
+import 'source_type_ui.dart';
 
 class SourcesScreen extends ConsumerStatefulWidget {
   const SourcesScreen({super.key});
@@ -31,6 +36,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
     final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
     final videos = ref.watch(videosProvider).value ?? const <VideoItem>[];
     final overlayInset = AppOverlayInset.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 620;
     final counts = <String, int>{};
     for (final track in tracks) {
       counts[track.accountId] = (counts[track.accountId] ?? 0) + 1;
@@ -46,8 +52,8 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
         children: [
           Padding(
             padding: EdgeInsets.only(
-              top: MediaQuery.sizeOf(context).width < 620 ? 20 : 24,
-              bottom: MediaQuery.sizeOf(context).width < 620 ? 14 : 16,
+              top: compact ? 20 : 24,
+              bottom: compact ? 14 : 16,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -59,17 +65,10 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: () => _showSourceEditor(),
-                  style: MediaQuery.sizeOf(context).width < 620
-                      ? FilledButton.styleFrom(
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 13),
-                          textStyle: const TextStyle(fontSize: 13),
-                        )
-                      : null,
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('添加 OpenList'),
+                SpringGlassButton(
+                  label: '添加媒体源',
+                  icon: Icons.add_rounded,
+                  onPressed: () => _showEditor(),
                 ),
               ],
             ),
@@ -93,31 +92,16 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                   return EmptyState(
                     icon: Icons.cloud_queue_rounded,
                     title: '还没有媒体源',
-                    message: '添加一个 OpenList 实例，然后扫描音乐目录。',
-                    actionLabel: '添加 OpenList',
-                    onAction: () => _showSourceEditor(),
+                    message: '添加 WebDAV、SMB 共享或本地目录，然后扫描音乐和视频。',
+                    actionLabel: '添加媒体源',
+                    onAction: () => _showEditor(),
                   );
                 }
-                return ListView.separated(
-                  padding: EdgeInsets.only(bottom: 32 + overlayInset),
-                  itemCount: sources.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(height: 14),
-                  itemBuilder: (context, index) {
-                    if (index == sources.length) return const _SourceNote();
-                    final source = sources[index];
-                    return _SourceCard(
-                      source: source,
-                      trackCount: counts[source.id] ?? 0,
-                      videoCount: videoCounts[source.id] ?? 0,
-                      onScanAll: () => _scanAll(source),
-                      onScan: () => _scan(source),
-                      onScanVideo: () => _scanVideos(source),
-                      onVideoP0: () =>
-                          context.push('/video-p0?source=${source.id}'),
-                      onEdit: () => _showSourceEditor(source: source),
-                      onRemove: () => _remove(source),
-                    );
-                  },
+                return _buildGroupedList(
+                  sources: sources,
+                  trackCounts: counts,
+                  videoCounts: videoCounts,
+                  overlayInset: overlayInset,
                 );
               },
             ),
@@ -127,24 +111,69 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
     );
   }
 
-  void _showSourceEditor({SourceConfig? source}) {
-    if (MediaQuery.sizeOf(context).width < 900) {
-      showModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        isDismissible: false,
-        enableDrag: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.42),
-        builder: (_) => OpenListSourceSheet(source: source),
-      );
-      return;
+  Widget _buildGroupedList({
+    required List<SourceConfig> sources,
+    required Map<String, int> trackCounts,
+    required Map<String, int> videoCounts,
+    required double overlayInset,
+  }) {
+    final grouped = <SourceCategory, List<SourceConfig>>{};
+    for (final source in sources) {
+      grouped.putIfAbsent(source.kind.category, () => []).add(source);
     }
-    showDialog<void>(
+
+    final children = <Widget>[];
+    for (final category in sourceCategoryOrder) {
+      final items = grouped[category];
+      if (items == null || items.isEmpty) continue;
+      if (children.isNotEmpty) children.add(const SizedBox(height: 22));
+      children.add(
+        SectionHeader(title: category.title, subtitle: category.subtitle),
+      );
+      for (var index = 0; index < items.length; index++) {
+        if (index > 0) children.add(const SizedBox(height: 12));
+        final source = items[index];
+        children.add(
+          _SourceCard(
+            key: ValueKey('source-card-${source.id}'),
+            source: source,
+            trackCount: trackCounts[source.id] ?? 0,
+            videoCount: videoCounts[source.id] ?? 0,
+            onScanAll: () => _runScan(source, SourceScanMode.all),
+            onScan: () => _runScan(source, SourceScanMode.audio),
+            onScanVideo: () => _runScan(source, SourceScanMode.video),
+            onVideoP0: () => context.push('/video-p0?source=${source.id}'),
+            onEdit: () => _showEditor(source: source),
+            onRemove: () => _remove(source),
+          ),
+        );
+      }
+    }
+    children.add(const SizedBox(height: 22));
+    children.add(const _SourceNote());
+
+    return ListView(
+      padding: EdgeInsets.only(top: 4, bottom: 32 + overlayInset),
+      children: children,
+    );
+  }
+
+  Future<void> _showEditor({SourceConfig? source}) async {
+    final saved = await showAdaptivePanel<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => OpenListSourceDialog(source: source),
+      dismissible: false,
+      builder: (_) => SourceEditorPanel(source: source),
+    );
+    if (saved != true || !mounted) return;
+    context.showToast(source == null ? '媒体源已添加' : '已保存 ${source.label}');
+  }
+
+  Future<void> _runScan(SourceConfig source, SourceScanMode mode) {
+    return runSourceScan(
+      context: context,
+      ref: ref,
+      source: source,
+      mode: mode,
     );
   }
 
@@ -164,437 +193,29 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
               child: const Text('移除'),
             ),
           ],
-          child: const Text('会删除本地索引和登录 token，不会删除网盘里的文件。'),
+          child: const Text('会删除本地索引和保存的凭据，不会删除源里的文件。'),
         );
       },
     );
-    if (confirmed != true) return;
-    if (!mounted) return;
+    if (confirmed != true || !mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(sourceControllerProvider.notifier).remove(source.id);
-      messenger.showSnackBar(SnackBar(content: Text('已移除 ${source.label}')));
-    } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '移除失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _scanAll(SourceConfig source) async {
-    final status = ValueNotifier<String>('准备扫描…');
-    final dialogReady = Completer<BuildContext>();
-    var cancelled = false;
-
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          if (!dialogReady.isCompleted) {
-            dialogReady.complete(dialogContext);
-          }
-          final colors = context.appColors;
-          return PopScope(
-            canPop: false,
-            child: GlassDialog(
-              title: '扫描 ${source.label}',
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    cancelled = true;
-                  },
-                  child: const Text('取消'),
-                ),
-              ],
-              child: SizedBox(
-                width: 400,
-                child: ValueListenableBuilder<String>(
-                  valueListenable: status,
-                  builder: (context, value, child) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const LinearProgressIndicator(minHeight: 3),
-                        const SizedBox(height: 16),
-                        Text(
-                          value,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          '依次扫描音频、视频，并按需调用 TMDB 刮削。',
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.5,
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    final dialogContext = await dialogReady.future;
-    void closeDialog() {
-      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-    }
-
-    try {
-      final audio = await ref
-          .read(libraryServiceProvider)
-          .scan(
-            source,
-            onProgress: (value) => status.value =
-                '扫描音频：${value.tracks} 首 · 文件 ${value.files} · ${value.currentPath}',
-            isCancelled: () => cancelled,
-          );
-
-      if (cancelled) {
-        if (!mounted) return;
-        closeDialog();
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('扫描已取消')));
-        return;
-      }
-
-      final videos = await ref
-          .read(videoLibraryServiceProvider)
-          .scan(
-            source,
-            onProgress: (value) => status.value =
-                '扫描视频：${value.videos} 个 · 文件 ${value.files} · ${value.currentPath ?? ''}',
-            isCancelled: () => cancelled,
-          );
-
-      if (cancelled) {
-        if (!mounted) return;
-        closeDialog();
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('扫描已取消')));
-        return;
-      }
-
-      VideoScrapeResult? scrape;
-      try {
-        scrape = await ref
-            .read(videoMetadataServiceProvider)
-            .scrapeSource(
-              source.id,
-              onProgress: (value) => status.value =
-                  'TMDB 刮削：${value.metadataDone}/${value.metadataTotal} · ${value.currentPath ?? ''}',
-              isCancelled: () => cancelled,
-            );
-      } catch (_) {
-        // Indexing succeeded; scraping is best-effort.
-      }
-
       if (!mounted) return;
-      closeDialog();
-
-      if (cancelled) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('扫描已取消')));
-        return;
-      }
-
-      final scrapeText = switch (scrape) {
-        null => 'TMDB 刮削失败',
-        VideoScrapeResult(configured: false) => '未配置 TMDB',
-        VideoScrapeResult(:final scraped, :final total) =>
-          'TMDB 刮削 $scraped/$total',
-      };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '扫描完成：音频 ${audio.tracks} 首，视频 ${videos.videos} 个；$scrapeText',
-          ),
-          action: scrape != null && !scrape.configured
-              ? SnackBarAction(
-                  label: '配置 TMDB',
-                  onPressed: () => context.go('/settings'),
-                )
-              : null,
-        ),
-      );
+      context.showToast('已移除 ${source.label}');
     } catch (error) {
       if (!mounted) return;
-      closeDialog();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '扫描失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
+      context.showToast(
+        '移除失败',
+        detail: error.toString().replaceFirst('Exception: ', ''),
       );
-    } finally {
-      status.dispose();
-    }
-  }
-
-  Future<void> _scan(SourceConfig source) async {
-    final progress = ValueNotifier<ScanProgress?>(const ScanProgress());
-    final dialogReady = Completer<BuildContext>();
-    var cancelled = false;
-
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          if (!dialogReady.isCompleted) {
-            dialogReady.complete(dialogContext);
-          }
-          final colors = context.appColors;
-          return PopScope(
-            canPop: false,
-            child: GlassDialog(
-              title: '扫描 ${source.label}',
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    cancelled = true;
-                  },
-                  child: const Text('取消'),
-                ),
-              ],
-              child: SizedBox(
-                width: 380,
-                child: ValueListenableBuilder<ScanProgress?>(
-                  valueListenable: progress,
-                  builder: (context, value, child) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const LinearProgressIndicator(minHeight: 3),
-                        const SizedBox(height: 16),
-                        Text(
-                          '目录 ${value?.directories ?? 0} · 文件 ${value?.files ?? 0} · 曲目 ${value?.tracks ?? 0}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          value?.currentPath ?? '准备中…',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: colors.muted),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          '扫描在后台进行，可以取消；已写入的曲目会保留。',
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.5,
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    final dialogContext = await dialogReady.future;
-    try {
-      final result = await ref
-          .read(libraryServiceProvider)
-          .scan(
-            source,
-            onProgress: (value) => progress.value = value,
-            isCancelled: () => cancelled,
-          );
-      if (!mounted) return;
-      if (dialogContext.mounted) {
-        Navigator.of(dialogContext).pop();
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('扫描完成：${result.tracks} 首，${result.directories} 个目录'),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      if (dialogContext.mounted) {
-        Navigator.of(dialogContext).pop();
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '扫描失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
-      );
-    } finally {
-      progress.dispose();
-    }
-  }
-
-  Future<void> _scanVideos(SourceConfig source) async {
-    final progress = ValueNotifier<VideoScanProgress?>(
-      const VideoScanProgress(),
-    );
-    final dialogReady = Completer<BuildContext>();
-    var cancelled = false;
-
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          if (!dialogReady.isCompleted) {
-            dialogReady.complete(dialogContext);
-          }
-          final colors = context.appColors;
-          return PopScope(
-            canPop: false,
-            child: GlassDialog(
-              title: '扫描视频 ${source.label}',
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    cancelled = true;
-                  },
-                  child: const Text('取消'),
-                ),
-              ],
-              child: SizedBox(
-                width: 380,
-                child: ValueListenableBuilder<VideoScanProgress?>(
-                  valueListenable: progress,
-                  builder: (context, value, child) {
-                    final scraping = value?.stage == 'scraping';
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const LinearProgressIndicator(minHeight: 3),
-                        const SizedBox(height: 16),
-                        Text(
-                          scraping
-                              ? '刮削元数据 ${value?.metadataDone ?? 0}/${value?.metadataTotal ?? 0}'
-                              : '目录 ${value?.directories ?? 0} · 文件 ${value?.files ?? 0} · 视频 ${value?.videos ?? 0}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          value?.currentPath ?? '准备中…',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: colors.muted),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          scraping
-                              ? '正在从 TMDB 获取海报和简介，可以取消。'
-                              : '扫描在后台进行，可以取消；已写入的视频会保留。',
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.5,
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    final dialogContext = await dialogReady.future;
-    try {
-      final result = await ref
-          .read(videoLibraryServiceProvider)
-          .scan(
-            source,
-            onProgress: (value) => progress.value = value,
-            isCancelled: () => cancelled,
-          );
-
-      VideoScrapeResult? scrape;
-      if (!cancelled) {
-        try {
-          scrape = await ref
-              .read(videoMetadataServiceProvider)
-              .scrapeSource(
-                source.id,
-                onProgress: (value) => progress.value = value,
-                isCancelled: () => cancelled,
-              );
-        } catch (_) {
-          // Indexing succeeded; scraping is best-effort.
-        }
-      }
-
-      if (!mounted) return;
-      if (dialogContext.mounted) {
-        Navigator.of(dialogContext).pop();
-      }
-
-      final scrapeText = cancelled
-          ? '已取消'
-          : switch (scrape) {
-              null => 'TMDB 刮削失败，可稍后重试',
-              VideoScrapeResult(configured: false) => '未配置 TMDB，已跳过刮削',
-              VideoScrapeResult(:final scraped, :final total) =>
-                'TMDB 刮削 $scraped/$total',
-            };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '视频扫描完成：${result.videos} 个视频，${result.directories} 个目录；$scrapeText',
-          ),
-          action: scrape != null && !scrape.configured
-              ? SnackBarAction(
-                  label: '配置 TMDB',
-                  onPressed: () => context.go('/settings'),
-                )
-              : null,
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      if (dialogContext.mounted) {
-        Navigator.of(dialogContext).pop();
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '视频扫描失败：${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
-      );
-    } finally {
-      progress.dispose();
     }
   }
 }
 
-class _SourceCard extends StatelessWidget {
+class _SourceCard extends StatefulWidget {
   const _SourceCard({
+    super.key,
     required this.source,
     required this.trackCount,
     required this.videoCount,
@@ -617,151 +238,194 @@ class _SourceCard extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
+  State<_SourceCard> createState() => _SourceCardState();
+}
+
+class _SourceCardState extends State<_SourceCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final source = widget.source;
+    final kind = source.kind;
     final isDemo = source.isDemo;
+    final accent = kind.accentColor(colors);
+    final stats =
+        '曲库 ${widget.trackCount} 首 · 视频 ${widget.videoCount} 个 · 根目录 ${source.rootPath}';
 
-    return SurfaceCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: isDemo
-                      ? colors.surfaceAlt
-                      : colors.accent.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(11),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: _hovered
+                ? accent.withValues(alpha: 0.32)
+                : Colors.transparent,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(kind.icon, color: accent, size: 20),
                 ),
-                child: Icon(
-                  isDemo
-                      ? Icons.auto_awesome_rounded
-                      : Icons.cloud_queue_rounded,
-                  color: isDemo ? colors.muted : colors.accent,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      source.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        source.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isDemo
-                          ? '内置演示 · 无需账号'
-                          : 'OpenList · ${source.username ?? '已配置'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, color: colors.muted),
+                      const SizedBox(height: 2),
+                      Text(
+                        sourceKindSubtitle(source),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: colors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusChip(
+                  label: isDemo ? '内置' : kind.shortName,
+                  color: isDemo ? colors.muted : accent,
+                ),
+                const SizedBox(width: 4),
+                SpringMenuButton(
+                  tooltip: '媒体源操作',
+                  icon: Icons.more_horiz_rounded,
+                  surface: false,
+                  buttonSize: 32,
+                  items: [
+                    if (!isDemo)
+                      SpringMenuItem(
+                        icon: Icons.library_music_outlined,
+                        label: '扫描音频',
+                        onTap: widget.onScan,
+                        dividerAfter: true,
+                      ),
+                    if (!isDemo)
+                      SpringMenuItem(
+                        icon: Icons.video_library_outlined,
+                        label: '扫描视频',
+                        onTap: widget.onScanVideo,
+                        dividerAfter: true,
+                      ),
+                    if (!isDemo)
+                      SpringMenuItem(
+                        icon: Icons.movie_outlined,
+                        label: '浏览原始目录（P0）',
+                        onTap: widget.onVideoP0,
+                        dividerAfter: true,
+                      ),
+                    if (!isDemo)
+                      SpringMenuItem(
+                        icon: Icons.edit_outlined,
+                        label: '编辑媒体源',
+                        onTap: widget.onEdit,
+                        dividerAfter: true,
+                      ),
+                    SpringMenuItem(
+                      icon: Icons.delete_outline_rounded,
+                      label: '移除媒体源',
+                      onTap: widget.onRemove,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              StatusChip(
-                label: isDemo ? '内置' : '已配置',
-                color: isDemo ? colors.muted : colors.success,
-              ),
-              const SizedBox(width: 8),
-              SpringMenuButton(
-                tooltip: '媒体源操作',
-                icon: Icons.more_horiz_rounded,
-                surface: false,
-                buttonSize: 32,
-                items: [
-                  if (!isDemo)
-                    SpringMenuItem(
-                      icon: Icons.library_music_outlined,
-                      label: '扫描音频',
-                      onTap: onScan,
-                      dividerAfter: true,
+              ],
+            ),
+            if (!isDemo) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(_locationIcon(kind), size: 14, color: colors.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Tooltip(
+                      message: sourceLocationLabel(source),
+                      child: Text(
+                        sourceLocationLabel(source),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: colors.muted),
+                      ),
                     ),
-                  if (!isDemo)
-                    SpringMenuItem(
-                      icon: Icons.video_library_outlined,
-                      label: '扫描视频',
-                      onTap: onScanVideo,
-                      dividerAfter: true,
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.schedule_rounded,
+                    size: 12,
+                    color: colors.muted.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _lastConnectedLabel(source.lastConnectedAt),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: colors.muted.withValues(alpha: 0.9),
                     ),
-                  if (!isDemo)
-                    SpringMenuItem(
-                      icon: Icons.movie_outlined,
-                      label: '浏览原始目录（P0）',
-                      onTap: onVideoP0,
-                      dividerAfter: true,
-                    ),
-                  if (!isDemo)
-                    SpringMenuItem(
-                      icon: Icons.edit_outlined,
-                      label: '编辑媒体源',
-                      onTap: onEdit,
-                      dividerAfter: true,
-                    ),
-                  SpringMenuItem(
-                    icon: Icons.delete_outline_rounded,
-                    label: '移除媒体源',
-                    onTap: onRemove,
                   ),
                 ],
               ),
             ],
-          ),
-          if (!isDemo) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
-                Icon(Icons.link_rounded, size: 14, color: colors.muted),
-                const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    source.baseUrl ?? '未配置地址',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: colors.muted),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 40,
-            child: Row(
-              children: [
-                Icon(Icons.folder_outlined, size: 13, color: colors.muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '根目录 ${source.rootPath} · 曲库 $trackCount 首 · '
-                    '视频 $videoCount 个',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: colors.muted),
+                  child: Tooltip(
+                    message: stats,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.folder_outlined,
+                          size: 13,
+                          color: colors.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            stats,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 if (!isDemo)
-                  FilledButton.tonalIcon(
-                    onPressed: onScanAll,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.manage_search_rounded, size: 18),
+                  FilledButton.icon(
+                    style: formSoftButtonStyle(context, dense: true),
+                    onPressed: widget.onScanAll,
+                    icon: const Icon(Icons.manage_search_rounded, size: 17),
                     label: const Text('扫描全部'),
                   )
                 else
@@ -771,10 +435,22 @@ class _SourceCard extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  IconData _locationIcon(SourceKind kind) => switch (kind) {
+    SourceKind.webdav => Icons.link_rounded,
+    SourceKind.smb => Icons.lan_outlined,
+    SourceKind.local => Icons.folder_outlined,
+    SourceKind.demo => Icons.auto_awesome_rounded,
+  };
+
+  String _lastConnectedLabel(DateTime? time) {
+    if (time == null) return '尚未连接';
+    return '${formatRelativeTime(time)}连接';
   }
 }
 
@@ -793,7 +469,8 @@ class _SourceNote extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'M0 验证范围：OpenList 登录、列目录、raw_url、扫描曲库、流式播放。每家网盘的 App 内直连放到后续阶段。',
+              '支持 WebDAV、SMB / CIFS 与本地目录；不同类型的媒体源共用同一套曲库、视频库和播放器。'
+              '密码保存在系统钥匙串；扫描只建立索引，不会移动或修改源文件。',
               style: TextStyle(
                 fontSize: 10.5,
                 height: 1.6,

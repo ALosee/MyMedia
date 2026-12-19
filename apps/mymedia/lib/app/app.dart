@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/player/player_controller.dart';
 import '../features/settings/theme_controller.dart';
 import '../ui/glass.dart';
 import '../ui/theme.dart';
+import '../ui/toast.dart';
 import 'router.dart';
 
 class MyMediaApp extends ConsumerWidget {
@@ -17,6 +19,9 @@ class MyMediaApp extends ConsumerWidget {
     final glassMode =
         ref.watch(glassModeControllerProvider).value ??
         LiquidGlassMode.standard;
+    final hasMiniPlayer = ref.watch(
+      playerControllerProvider.select((state) => state.currentTrack != null),
+    );
 
     return GlassScope(
       mode: glassMode,
@@ -29,6 +34,10 @@ class MyMediaApp extends ConsumerWidget {
         themeAnimationDuration: const Duration(milliseconds: 220),
         themeAnimationCurve: Curves.easeOutCubic,
         routerConfig: router,
+        builder: (context, child) => ToastHost(
+          hasMiniPlayer: hasMiniPlayer,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

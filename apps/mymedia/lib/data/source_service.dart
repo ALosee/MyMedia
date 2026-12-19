@@ -2,15 +2,15 @@ import '../domain/media.dart';
 import 'app_database.dart';
 import 'demo_data.dart';
 import 'demo_source.dart';
-import 'openlist_api.dart';
-import 'openlist_source.dart';
 import 'secure_token_store.dart';
+import 'source_exception.dart';
+import 'sources/source_adapter.dart';
 
 class SourceService {
-  SourceService(this._db, this._tokens);
+  SourceService(this._db, this._secrets);
 
   final AppDatabase _db;
-  final SecureTokenStore _tokens;
+  final SecureTokenStore _secrets;
   final Map<String, MediaSource> _cache = {};
 
   Future<MediaSource> sourceFor(String accountId) async {
@@ -25,30 +25,22 @@ class SourceService {
 
     final row = await _db.getSource(accountId);
     if (row == null) {
-      throw OpenListException('媒体源不存在，请重新添加');
+      throw SourceException('媒体源不存在，请重新添加');
     }
 
-    switch (row.kind) {
-      case 'openList':
-        final baseUrl = row.baseUrl;
-        if (baseUrl == null || baseUrl.isEmpty) {
-          throw OpenListException('OpenList 地址为空，请重新配置');
-        }
-        final token = await _tokens.readToken(accountId);
-        if (token == null || token.isEmpty) {
-          throw SourceAuthException('登录已失效，请重新添加 OpenList 源');
-        }
-        final source = OpenListSource(
-          accountId: accountId,
-          baseUrl: baseUrl,
-          token: token,
-          rootPath: row.rootPath,
-        );
-        _cache[accountId] = source;
-        return source;
-      default:
-        throw OpenListException('暂不支持的媒体源类型：${row.kind}');
+    final config = row.toDomain();
+    final adapter = sourceAdapterFor(config.kind);
+    if (adapter == null) {
+      throw SourceException('暂不支持的媒体源类型：${row.kind}');
     }
+
+    String? secret;
+    if (config.kind == SourceKind.webdav || config.kind == SourceKind.smb) {
+      secret = await _secrets.readSecret(accountId);
+    }
+    final source = await adapter.create(config, secret: secret);
+    _cache[accountId] = source;
+    return source;
   }
 
   Future<void> evict(String accountId) async {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -17,6 +19,7 @@ class Sources extends Table {
   TextColumn get username => text().nullable()();
   TextColumn get rootPath => text().withDefault(const Constant('/'))();
   TextColumn get videoRootPath => text().withDefault(const Constant('/'))();
+  TextColumn get configJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get lastConnectedAt => dateTime().nullable()();
 
@@ -149,7 +152,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -180,8 +183,35 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(videos, videos.tmdbId);
         }
       }
+      if (from < 5) {
+        if (!await _columnExists('sources', 'config_json')) {
+          await m.addColumn(sources, sources.configJson);
+        }
+        // OpenList was replaced by standard WebDAV. Its login token cannot be
+        // reused as a WebDAV password, so legacy sources and their indexes are
+        // dropped and the user re-adds them as WebDAV.
+        for (final table in const ['tracks', 'videos', 'video_progress']) {
+          if (await _tableExists(table)) {
+            await customStatement(
+              'DELETE FROM $table WHERE account_id IN '
+              "(SELECT id FROM sources WHERE kind = 'openList')",
+            );
+          }
+        }
+        await customStatement(
+          "DELETE FROM sources WHERE kind = 'openList'",
+        );
+      }
     },
   );
+
+  Future<bool> _tableExists(String table) async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: [Variable.withString(table)],
+    ).get();
+    return rows.isNotEmpty;
+  }
 
   Future<bool> _columnExists(String table, String column) async {
     final rows = await customSelect('PRAGMA table_info($table)').get();
@@ -209,10 +239,11 @@ class AppDatabase extends _$AppDatabase {
   Future<void> updateSourceConnection({
     required String id,
     required String label,
-    required String baseUrl,
-    required String username,
+    required String? baseUrl,
+    required String? username,
     required String rootPath,
     required String videoRootPath,
+    required String? configJson,
     required DateTime lastConnectedAt,
   }) {
     return (update(sources)..where((table) => table.id.equals(id))).write(
@@ -222,6 +253,7 @@ class AppDatabase extends _$AppDatabase {
         username: Value(username),
         rootPath: Value(rootPath),
         videoRootPath: Value(videoRootPath),
+        configJson: Value(configJson),
         lastConnectedAt: Value(lastConnectedAt),
       ),
     );
@@ -387,18 +419,43 @@ extension SourceRowMapper on SourceRow {
   SourceConfig toDomain() {
     return SourceConfig(
       id: id,
-      kind: SourceKind.values.firstWhere(
-        (kind) => kind.name == this.kind,
-        orElse: () => SourceKind.openList,
-      ),
+      kind: SourceKindMeta.fromStorage(kind) ?? SourceKind.webdav,
       label: label,
       baseUrl: baseUrl,
       username: username,
       rootPath: rootPath,
       videoRootPath: videoRootPath,
+      options: decodeSourceOptions(configJson),
       createdAt: createdAt,
+      lastConnectedAt: lastConnectedAt,
     );
   }
+}
+
+String? encodeSourceOptions(Map<String, String> options) {
+  final cleaned = <String, String>{
+    for (final entry in options.entries)
+      if (entry.key.isNotEmpty && entry.value.isNotEmpty)
+        entry.key: entry.value,
+  };
+  if (cleaned.isEmpty) return null;
+  return jsonEncode(cleaned);
+}
+
+Map<String, String> decodeSourceOptions(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return const {};
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map) {
+      return {
+        for (final entry in decoded.entries)
+          entry.key.toString(): entry.value.toString(),
+      };
+    }
+  } on FormatException {
+    // Fall through to an empty map for corrupt rows.
+  }
+  return const {};
 }
 
 extension VideoRowMapper on VideoRow {

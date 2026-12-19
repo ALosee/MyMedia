@@ -52,8 +52,9 @@ void main() {
     await db.upsertSource(
       SourcesCompanion.insert(
         id: 'source-1',
-        kind: 'openList',
+        kind: 'webdav',
         label: 'Test',
+        baseUrl: const Value('http://192.168.1.10:5244/dav'),
         rootPath: const Value('/Music'),
         videoRootPath: const Value('/Movies'),
       ),

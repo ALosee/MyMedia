@@ -77,7 +77,8 @@ void main() {
     expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     expect(find.byType(SpringMenuButton), findsOneWidget);
-    expect(find.byType(SpringPress), findsOneWidget);
+    // Play plus the transport controls all use the spring press.
+    expect(find.byType(SpringPress), findsWidgets);
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
     expect(find.text('0:02'), findsOneWidget);
     expect(find.text('0:10'), findsOneWidget);

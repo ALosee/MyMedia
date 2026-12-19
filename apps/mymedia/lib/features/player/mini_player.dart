@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../ui/glass.dart';
+import '../../ui/spring_buttons.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'player_controller.dart';
@@ -97,23 +98,21 @@ class MiniPlayer extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: controller.togglePlayPause,
+                            SpringIconButton(
+                              icon: state.isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
                               tooltip: state.isPlaying ? '暂停' : '播放',
-                              visualDensity: VisualDensity.compact,
+                              onPressed: controller.togglePlayPause,
+                              size: 40,
                               iconSize: 21,
-                              icon: Icon(
-                                state.isPlaying
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                              ),
                             ),
-                            IconButton(
-                              onPressed: controller.next,
+                            SpringIconButton(
+                              icon: Icons.skip_next_rounded,
                               tooltip: '下一首',
-                              visualDensity: VisualDensity.compact,
+                              onPressed: controller.next,
+                              size: 40,
                               iconSize: 21,
-                              icon: const Icon(Icons.skip_next_rounded),
                             ),
                           ],
                         ),

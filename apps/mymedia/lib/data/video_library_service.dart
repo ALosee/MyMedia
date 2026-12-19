@@ -9,7 +9,7 @@ import 'source_service.dart';
 
 /// Indexes a source's video root into the folder-free video library.
 ///
-/// It walks the same OpenList tree as the music scanner but writes to the
+/// It walks the same source tree as the music scanner but writes to the
 /// `videos` table. Classification is local (filename + folder names); an
 /// external metadata scraper can enrich rows later without changing this
 /// pipeline.

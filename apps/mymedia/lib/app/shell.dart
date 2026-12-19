@@ -244,7 +244,7 @@ class _Sidebar extends StatelessWidget {
                     ),
                     const SizedBox(width: 7),
                     Text(
-                      'M0 · OpenList',
+                      '本地 · WebDAV · SMB',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,

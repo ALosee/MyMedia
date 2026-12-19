@@ -6,6 +6,7 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../domain/track.dart';
 import '../../ui/theme.dart';
+import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
 
@@ -173,25 +174,17 @@ class AlbumDetailScreen extends ConsumerWidget {
                               },
                               onPlayNext: () {
                                 controller.playNext(track);
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    const SnackBar(
-                                      content: Text('已设为下一首播放'),
-                                      duration: Duration(milliseconds: 1200),
-                                    ),
-                                  );
+                                context.showToast(
+                                  '已设为下一首播放',
+                                  duration: const Duration(seconds: 2),
+                                );
                               },
                               onAddToQueue: () {
                                 controller.addToQueue(track);
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    const SnackBar(
-                                      content: Text('已加入队列'),
-                                      duration: Duration(milliseconds: 1200),
-                                    ),
-                                  );
+                                context.showToast(
+                                  '已加入队列',
+                                  duration: const Duration(seconds: 2),
+                                );
                               },
                             );
                           },

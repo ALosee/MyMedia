@@ -10,6 +10,7 @@ import '../../domain/playback.dart';
 import '../../domain/track.dart';
 import '../../ui/glass.dart';
 import '../../ui/spring_menu.dart';
+import '../../ui/spring_buttons.dart';
 import '../../ui/spring_press.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -1007,13 +1008,13 @@ class _TransportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hit = math.max(48.0, size + 16);
-    return IconButton(
-      onPressed: onTap,
+    return SpringIconButton(
+      icon: icon,
       tooltip: tooltip,
+      onPressed: onTap,
+      size: hit,
       iconSize: size,
-      padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(width: hit, height: hit),
-      icon: Icon(icon, size: size, color: color),
+      color: color,
     );
   }
 }
@@ -1136,13 +1137,13 @@ class _PlayerIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return IconButton(
-      onPressed: onTap,
+    return SpringIconButton(
+      icon: icon,
       tooltip: tooltip,
+      onPressed: onTap,
+      size: 44,
       iconSize: size,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      icon: Icon(icon, size: size, color: colors.text),
+      color: colors.text,
     );
   }
 }

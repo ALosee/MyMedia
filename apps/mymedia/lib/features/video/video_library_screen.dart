@@ -179,7 +179,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
       return EmptyState(
         icon: Icons.video_library_outlined,
         title: '视频库还是空的',
-        message: '到媒体源页给 OpenList 源设置「视频根目录」，然后扫描视频。',
+        message: '到媒体源页添加媒体源并设置「视频根目录」，然后扫描视频。',
         actionLabel: '去媒体源',
         onAction: () => context.go('/sources'),
       );

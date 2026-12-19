@@ -9,10 +9,12 @@ import '../../domain/track.dart';
 import '../../domain/video.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/spring_press.dart';
+import '../../ui/toast.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
 import '../player/playlist_button.dart';
+import '../sources/source_type_ui.dart';
 import '../video/video_play_request.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -65,7 +67,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (previewTracks.isEmpty)
           const SurfaceCard(
             padding: EdgeInsets.all(16),
-            child: Text('曲库还是空的，去媒体源页连接 OpenList 后扫描曲库。'),
+            child: Text('曲库还是空的，去媒体源页添加 WebDAV、SMB 或本地目录后扫描曲库。'),
           )
         else
           SurfaceCard(
@@ -316,7 +318,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 const SizedBox(width: 7),
                                 Expanded(
                                   child: Text(
-                                    'M0 骨架：只接 OpenList，先把音乐播放、曲库和四端 UI 跑通。视频与更多网盘后置。',
+                                    '本地目录、WebDAV 与 SMB 共享统一索引，音乐和视频共用同一套媒体源。',
                                     style: TextStyle(
                                       fontSize: 11,
                                       height: 1.6,
@@ -347,14 +349,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _queueMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(milliseconds: 1200),
-        ),
-      );
+    context.showToast(message, duration: const Duration(seconds: 2));
   }
 }
 
@@ -709,6 +704,7 @@ class _SourceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final isDemo = source.isDemo;
+    final accent = source.kind.accentColor(colors);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -725,15 +721,13 @@ class _SourceRow extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.10),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
-                  isDemo
-                      ? Icons.auto_awesome_rounded
-                      : Icons.cloud_queue_rounded,
+                  source.kind.icon,
                   size: 16,
-                  color: colors.accent,
+                  color: accent,
                 ),
               ),
               const SizedBox(width: 9),
@@ -751,7 +745,9 @@ class _SourceRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      isDemo ? '内置演示 · 无需账号' : 'OpenList · ${source.rootPath}',
+                      isDemo
+                          ? '内置演示 · 无需账号'
+                          : '${source.kind.shortName} · ${source.rootPath}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 10.5, color: colors.muted),

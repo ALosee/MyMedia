@@ -52,8 +52,9 @@ void main() {
     expect(find.text('艺术家'), findsOneWidget);
 
     await pumpScreen(tester, db, const SourcesScreen());
-    expect(find.text('添加 OpenList'), findsOneWidget);
+    expect(find.text('添加媒体源'), findsOneWidget);
     expect(find.text('演示媒体'), findsOneWidget);
+    expect(find.text('内置'), findsWidgets);
 
     await pumpScreen(tester, db, const SettingsScreen());
     expect(find.text('外观'), findsOneWidget);

@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymedia/data/app_database.dart';
+import 'package:mymedia/domain/media.dart';
+import 'package:mymedia/domain/source_config.dart';
 
 void main() {
   late AppDatabase db;
@@ -18,9 +20,9 @@ void main() {
     await db.upsertSource(
       SourcesCompanion.insert(
         id: 'source-1',
-        kind: 'openList',
-        label: 'Test OpenList',
-        baseUrl: const Value('http://localhost:5244'),
+        kind: 'webdav',
+        label: 'Test WebDAV',
+        baseUrl: const Value('http://localhost:5244/dav'),
         rootPath: const Value('/Music'),
       ),
     );
@@ -36,7 +38,8 @@ void main() {
     ]);
 
     final source = await db.getSource('source-1');
-    expect(source?.label, 'Test OpenList');
+    expect(source?.label, 'Test WebDAV');
+    expect(source?.toDomain().kind, SourceKind.webdav);
     expect(source?.toDomain().rootPath, '/Music');
 
     final tracks = await db.getTracks();
@@ -50,6 +53,39 @@ void main() {
 
     await db.setSetting('themeMode', 'light');
     expect(await db.getSetting('themeMode'), 'light');
+  });
+
+  test('stores kind-specific options as JSON and maps them back', () async {
+    await db.upsertSource(
+      SourcesCompanion.insert(
+        id: 'smb-1',
+        kind: 'smb',
+        label: 'NAS',
+        baseUrl: const Value('192.168.1.10'),
+        username: const Value('alice'),
+        configJson: Value(
+          encodeSourceOptions({
+            SourceOptionKeys.smbShare: 'Media',
+            SourceOptionKeys.smbDomain: 'HOME',
+          }),
+        ),
+      ),
+    );
+
+    final kind = (await db.getSource('smb-1'))!.toDomain();
+    expect(kind.kind, SourceKind.smb);
+    expect(kind.share, 'Media');
+    expect(kind.smbDomain, 'HOME');
+    expect(kind.insecureTls, isFalse);
+    expect(decodeSourceOptions(null), isEmpty);
+    expect(decodeSourceOptions('not-json'), isEmpty);
+  });
+
+  test('normalizes source paths', () {
+    expect(normalizeSourcePath(null), '/');
+    expect(normalizeSourcePath(''), '/');
+    expect(normalizeSourcePath('Music/Album/'), '/Music/Album');
+    expect(normalizeSourcePath('\\Music\\'), '/Music');
   });
 
   test('upserting the same track id updates it', () async {

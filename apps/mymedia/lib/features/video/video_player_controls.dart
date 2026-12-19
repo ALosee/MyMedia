@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../playback/video_engine.dart';
+import '../../ui/spring_press.dart';
 
 /// Chrome colours of the video player. The player is always dark, regardless
 /// of the app theme, like every full-screen video player.
@@ -39,7 +40,7 @@ SliderThemeData playerSliderTheme(BuildContext context, {double thumb = 6}) {
   );
 }
 
-class PlayerIconButton extends StatelessWidget {
+class PlayerIconButton extends StatefulWidget {
   const PlayerIconButton({
     super.key,
     required this.icon,
@@ -60,21 +61,53 @@ class PlayerIconButton extends StatelessWidget {
   final Color? color;
 
   @override
+  State<PlayerIconButton> createState() => _PlayerIconButtonState();
+}
+
+class _PlayerIconButtonState extends State<PlayerIconButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      iconSize: iconSize,
-      padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tightFor(width: size, height: size),
-      style: IconButton.styleFrom(
-        foregroundColor: active ? kPlayerAccent : (color ?? Colors.white),
-        disabledForegroundColor: Colors.white24,
-        hoverColor: Colors.white.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
-        shape: const CircleBorder(),
+    final enabled = widget.onPressed != null;
+    final foreground = enabled
+        ? (widget.active ? kPlayerAccent : (widget.color ?? Colors.white))
+        : Colors.white24;
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: widget.tooltip,
+        onTap: enabled ? widget.onPressed : null,
+        child: ExcludeSemantics(
+          child: MouseRegion(
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: SpringPress(
+              side: widget.size,
+              enabled: enabled,
+              onTap: enabled ? widget.onPressed : null,
+              child: Container(
+                width: widget.size,
+                height: widget.size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: enabled && _hovered
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.transparent,
+                ),
+                child: Icon(
+                  widget.icon,
+                  size: widget.iconSize,
+                  color: foreground,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      icon: Icon(icon),
     );
   }
 }
@@ -110,8 +143,8 @@ class _PlayerPillButtonState extends State<PlayerPillButton> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: SpringPress(
+        side: widget.expanded ? 110 : 76,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
@@ -167,7 +200,15 @@ class _PlayerPillButtonState extends State<PlayerPillButton> {
       ),
     );
     final tooltip = widget.tooltip;
-    return tooltip == null ? pill : Tooltip(message: tooltip, child: pill);
+    final labelled = Semantics(
+      button: true,
+      label: tooltip ?? widget.label,
+      onTap: widget.onTap,
+      child: ExcludeSemantics(child: pill),
+    );
+    return tooltip == null
+        ? labelled
+        : Tooltip(message: tooltip, child: labelled);
   }
 }
 
@@ -194,24 +235,31 @@ class PlayerSideButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Semantics(
+        button: true,
+        label: tooltip,
         onTap: onTap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Center(
-            child: Icon(
-              icon,
-              size: iconSize,
-              color: Colors.white,
-              shadows: [
-                Shadow(
-                  color: Colors.black.withValues(alpha: 0.75),
-                  blurRadius: 6,
-                  offset: const Offset(0, 1),
+        child: ExcludeSemantics(
+          child: SpringPress(
+            side: size,
+            onTap: onTap,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Center(
+                child: Icon(
+                  icon,
+                  size: iconSize,
+                  color: Colors.white,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.75),
+                      blurRadius: 6,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -236,27 +284,34 @@ class PlayerSpeedCycleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: '切换倍速',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Semantics(
+        button: true,
+        label: '切换倍速',
         onTap: onTap,
-        child: SizedBox(
-          width: 56,
-          height: 44,
-          child: Center(
-            child: Text(
-              formatSpeed(speed),
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                shadows: [
-                  Shadow(
-                    color: Colors.black.withValues(alpha: 0.75),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
+        child: ExcludeSemantics(
+          child: SpringPress(
+            side: 56,
+            onTap: onTap,
+            child: SizedBox(
+              width: 56,
+              height: 44,
+              child: Center(
+                child: Text(
+                  formatSpeed(speed),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    shadows: [
+                      Shadow(
+                        color: Colors.black.withValues(alpha: 0.75),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
