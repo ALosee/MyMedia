@@ -7,14 +7,27 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../domain/media.dart';
 import 'video_engine.dart';
 
+/// Bundled CJK fallback font for Android. libass on Android cannot reach the
+/// system font provider, so fontconfig only sees what ships in `flutter_assets`.
+const _androidSubtitleFont = 'assets/fonts/NotoSansSC-Regular.ttf';
+const _androidSubtitleFontName = 'Noto Sans SC';
+
 /// media_kit (libmpv) backed video engine.
+///
+/// Subtitles are rendered by libmpv/libass (on the video surface) so ASS/SSA
+/// styling, positioning and embedded fonts are preserved.
 ///
 /// This is deliberately isolated from the UI: the P0 screen only sees
 /// [VideoEngine] / [VideoEngineState] and never imports media_kit.
 class MediaKitVideoEngine implements VideoEngine {
   MediaKitVideoEngine({int bufferSize = 64 * 1024 * 1024, String? hwdec})
     : _player = Player(
-        configuration: PlayerConfiguration(bufferSize: bufferSize),
+        configuration: PlayerConfiguration(
+          bufferSize: bufferSize,
+          libass: true,
+          libassAndroidFont: _androidSubtitleFont,
+          libassAndroidFontName: _androidSubtitleFontName,
+        ),
       ) {
     _videoController = VideoController(
       _player,
@@ -82,15 +95,6 @@ class MediaKitVideoEngine implements VideoEngine {
       wakelock: true,
       pauseUponEnteringBackgroundMode: true,
       resumeUponEnteringForegroundMode: false,
-      subtitleViewConfiguration: const SubtitleViewConfiguration(
-        style: TextStyle(
-          height: 1.35,
-          fontSize: 24,
-          color: Color(0xffffffff),
-          backgroundColor: Color(0xaa000000),
-        ),
-        padding: EdgeInsets.fromLTRB(24, 0, 24, 96),
-      ),
     );
   }
 

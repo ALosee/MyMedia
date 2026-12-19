@@ -2548,8 +2548,8 @@ class _DiagnosticsPanel extends StatelessWidget {
                   if (state.error != null) _diag('错误', state.error!),
                   const SizedBox(height: 6),
                   Text(
-                    '提示：字幕默认由 Flutter 渲染；ASS 特效需要开启 libass '
-                    '并配置字体。P0 先验证轨道与画面，样式后置。',
+                    '提示：字幕由 libmpv/libass 渲染，保留 ASS 样式与字体；'
+                    '若某条字幕轨不显示，可能是片源自带字幕轨损坏，可切换其他字幕轨。',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.42),
                       fontSize: 9.5,

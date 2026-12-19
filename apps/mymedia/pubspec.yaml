@@ -54,5 +54,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/demo.wav
+    - assets/fonts/NotoSansSC-Regular.ttf
+    - assets/fonts/OFL.txt
     - assets/lyrics/demo.lrc
     - assets/videos/demo.mp4
