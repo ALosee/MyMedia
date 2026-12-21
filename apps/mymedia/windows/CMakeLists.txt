@@ -87,6 +87,44 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# === libmpv (PGS subtitles) ===
+# media_kit_libs_windows_video ships a prebuilt libmpv (2023-09-24) compiled
+# without the PGS (hdmv_pgs_subtitle) subtitle decoder, so SUP/PGS tracks fail
+# with "Could not find subtitle decoder for format 'hdmv_pgs_subtitle'".
+# The official mpv Windows build includes it. This install rule runs after
+# PLUGIN_BUNDLED_LIBRARIES, so it replaces the bundled libmpv-2.dll.
+set(MPV_WINBUILD_TAG "20261210")
+set(MPV_WINBUILD_COMMIT "afd386480c")
+set(MPV_WINBUILD_ARCHIVE "mpv-dev-x86_64-${MPV_WINBUILD_TAG}-git-${MPV_WINBUILD_COMMIT}.7z")
+set(MPV_WINBUILD_URL "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/${MPV_WINBUILD_TAG}/${MPV_WINBUILD_ARCHIVE}")
+set(MPV_WINBUILD_SHA256 "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5")
+set(MPV_WINBUILD_ARCHIVE_PATH "${CMAKE_BINARY_DIR}/${MPV_WINBUILD_ARCHIVE}")
+set(MPV_WINBUILD_DIR "${CMAKE_BINARY_DIR}/mpv-winbuild")
+set(MPV_WINBUILD_LIB "${MPV_WINBUILD_DIR}/libmpv-2.dll")
+
+if(NOT EXISTS "${MPV_WINBUILD_LIB}")
+  if(EXISTS "${MPV_WINBUILD_ARCHIVE_PATH}")
+    file(SHA256 "${MPV_WINBUILD_ARCHIVE_PATH}" MPV_WINBUILD_ARCHIVE_SHA256)
+    if(NOT MPV_WINBUILD_ARCHIVE_SHA256 STREQUAL MPV_WINBUILD_SHA256)
+      file(REMOVE "${MPV_WINBUILD_ARCHIVE_PATH}")
+    endif()
+  endif()
+  if(NOT EXISTS "${MPV_WINBUILD_ARCHIVE_PATH}")
+    message(STATUS "Downloading ${MPV_WINBUILD_URL}...")
+    file(DOWNLOAD "${MPV_WINBUILD_URL}" "${MPV_WINBUILD_ARCHIVE_PATH}"
+      EXPECTED_HASH SHA256=${MPV_WINBUILD_SHA256}
+      TLS_VERIFY ON)
+  endif()
+  file(ARCHIVE_EXTRACT
+    INPUT "${MPV_WINBUILD_ARCHIVE_PATH}"
+    DESTINATION "${MPV_WINBUILD_DIR}"
+    PATTERNS "libmpv-2.dll")
+endif()
+
+install(FILES "${MPV_WINBUILD_LIB}"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
 # Copy the native assets provided by the hook/build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
