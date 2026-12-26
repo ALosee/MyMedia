@@ -84,6 +84,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   DateTime? _lastRecoveryAt;
   int _openGeneration = 0;
 
+  /// True once the current video actually started playing. A network failure
+  /// after that is a dropped playback (「网络断了」), not an open failure —
+  /// even when the automatic retry that follows fails again.
+  bool _startedPlayback = false;
+
   late List<MediaItem> _queue;
   late int _queueIndex;
   late MediaItem _item;
@@ -285,6 +290,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                 Center(
                   child: _ErrorCard(
                     error: error,
+                    midPlayback: _startedPlayback,
                     sourceId: _item.accountId,
                     onRetry: _retry,
                     onBack: _close,
@@ -1222,6 +1228,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     final firstFrame = _firstFrameMs;
     final wasPlaying = _state.playing;
     final wasComplete = _state.isComplete;
+    if (state.playing || state.position > Duration.zero) {
+      _startedPlayback = true;
+    }
 
     setState(() {
       _state = state;
@@ -1393,6 +1402,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       _queueIndex = index;
       _item = _queue[index];
       _openError = null;
+      _startedPlayback = false;
       _showUpNextCard = false;
       _stage = '准备中…';
       _controlsVisible = true;
@@ -1909,6 +1919,7 @@ class _ErrorCard extends StatefulWidget {
   const _ErrorCard({
     required this.error,
     required this.sourceId,
+    this.midPlayback = false,
     required this.onRetry,
     required this.onBack,
     required this.onSkip,
@@ -1916,6 +1927,7 @@ class _ErrorCard extends StatefulWidget {
 
   final Object? error;
   final String sourceId;
+  final bool midPlayback;
   final VoidCallback onRetry;
   final VoidCallback onBack;
   final VoidCallback onSkip;
@@ -1932,6 +1944,7 @@ class _ErrorCardState extends State<_ErrorCard> {
     final info = describePlaybackError(
       widget.error,
       video: true,
+      midPlayback: widget.midPlayback,
       sourceId: widget.sourceId,
     );
     final copy = info.copy;

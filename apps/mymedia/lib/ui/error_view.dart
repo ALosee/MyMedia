@@ -17,9 +17,9 @@ IconData appErrorIcon(AppErrorKind kind) {
     AppErrorKind.badFile => Icons.insert_drive_file_outlined,
     AppErrorKind.tmdbNoResult => Icons.movie_filter_outlined,
     AppErrorKind.tmdbNoKey => Icons.key_off_rounded,
-    AppErrorKind.playbackTrack => Icons.music_off_rounded,
+    AppErrorKind.playbackAudio => Icons.music_off_rounded,
     AppErrorKind.playbackVideo => Icons.videocam_off_rounded,
-    AppErrorKind.playbackNetwork => Icons.wifi_off_rounded,
+    AppErrorKind.playbackOffline => Icons.wifi_off_rounded,
     AppErrorKind.unknown => Icons.error_outline_rounded,
   };
 }

@@ -22,9 +22,9 @@ void main() {
         '在 设置 → 视频 里填一个 Key 才能刮削',
         '去设置',
       ),
-      AppErrorKind.playbackTrack: ('这首歌播不了', '文件可能已不在源里，或者网络断了', '重试'),
-      AppErrorKind.playbackVideo: ('这部片播不了', '文件可能已不在源里，或者网络断了', '重试'),
-      AppErrorKind.playbackNetwork: ('网络断了', '检查网络后继续播放', '重试'),
+      AppErrorKind.playbackAudio: ('这首歌播不了', '文件可能已不在源里，或者格式不支持', '重试'),
+      AppErrorKind.playbackVideo: ('这部片播不了', '文件可能已不在源里，或者格式不支持', '重试'),
+      AppErrorKind.playbackOffline: ('网络断了', '检查网络后继续播放', '重试'),
       AppErrorKind.unknown: ('出了点问题', '先重试一次；还不行就把日志发给开发者', '重试'),
     };
 
@@ -154,28 +154,29 @@ void main() {
       expect(timeout.kind, AppErrorKind.timeout);
     });
 
-    test('playback failures use the three playback rows', () {
-      // Network-class failures while playing are「网络断了」…
-      final offline = describePlaybackError(
+    test('playback titles name what failed, the explanation says why', () {
+      // Before playback got going, a network failure keeps the「播不了」title
+      // and uses the network explanation.
+      final offlineBeforePlay = describePlaybackError(
         const SocketException('Failed host lookup'),
         video: false,
       );
-      expect(offline.kind, AppErrorKind.playbackNetwork);
-      expect(offline.title, '网络断了');
-      expect(offline.message, '检查网络后继续播放');
-      expect(offline.action, AppErrorAction.retry);
-      expect(offline.detail, contains('Failed host lookup'));
+      expect(offlineBeforePlay.kind, AppErrorKind.playbackAudio);
+      expect(offlineBeforePlay.title, '这首歌播不了');
+      expect(offlineBeforePlay.message, '检查网络，确认设备在当前网络里，再试一次');
+      expect(offlineBeforePlay.action, AppErrorAction.retry);
+      expect(offlineBeforePlay.detail, contains('Failed host lookup'));
 
-      // …anything else is the track or video specific「播不了」copy.
-      final track = describePlaybackError(
+      // Other failures name the file / format as the cause.
+      final broken = describePlaybackError(
         StateError('broken stream'),
         video: false,
       );
-      expect(track.kind, AppErrorKind.playbackTrack);
-      expect(track.title, '这首歌播不了');
-      expect(track.message, '文件可能已不在源里，或者网络断了');
-      expect(track.actionLabel, '重试');
-      expect(track.detail, contains('broken stream'));
+      expect(broken.kind, AppErrorKind.playbackAudio);
+      expect(broken.title, '这首歌播不了');
+      expect(broken.message, '文件可能已不在源里，或者格式不支持');
+      expect(broken.actionLabel, '重试');
+      expect(broken.detail, contains('broken stream'));
 
       final video = describePlaybackError(
         StateError('broken stream'),
@@ -183,7 +184,37 @@ void main() {
       );
       expect(video.kind, AppErrorKind.playbackVideo);
       expect(video.title, '这部片播不了');
+      expect(video.message, '文件可能已不在源里，或者格式不支持');
       expect(video.action, AppErrorAction.retry);
+
+      // Playback that was already running and got cut by the network is
+      // its own row:「网络断了」.
+      final droppedAudio = describePlaybackError(
+        const SocketException('Connection reset'),
+        video: false,
+        midPlayback: true,
+      );
+      expect(droppedAudio.kind, AppErrorKind.playbackOffline);
+      expect(droppedAudio.title, '网络断了');
+      expect(droppedAudio.message, '检查网络后继续播放');
+      expect(droppedAudio.actionLabel, '重试');
+
+      final droppedVideo = describePlaybackError(
+        const SocketException('Connection reset'),
+        video: true,
+        midPlayback: true,
+      );
+      expect(droppedVideo.kind, AppErrorKind.playbackOffline);
+      expect(droppedVideo.title, '网络断了');
+
+      // A non-network error after playback started still names the media.
+      final brokenMidPlayback = describePlaybackError(
+        StateError('decoder died'),
+        video: true,
+        midPlayback: true,
+      );
+      expect(brokenMidPlayback.kind, AppErrorKind.playbackVideo);
+      expect(brokenMidPlayback.title, '这部片播不了');
     });
 
     test('raw technical text stays in detail only', () {

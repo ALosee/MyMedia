@@ -21,9 +21,9 @@ enum AppErrorKind {
   badFile,
   tmdbNoResult,
   tmdbNoKey,
-  playbackTrack,
+  playbackAudio,
   playbackVideo,
-  playbackNetwork,
+  playbackOffline,
   unknown,
 }
 
@@ -126,22 +126,22 @@ const Map<AppErrorKind, AppErrorCopy> appErrorCopies = {
     actionLabel: '去设置',
     action: AppErrorAction.openSettings,
   ),
-  AppErrorKind.playbackTrack: AppErrorCopy(
-    kind: AppErrorKind.playbackTrack,
+  AppErrorKind.playbackAudio: AppErrorCopy(
+    kind: AppErrorKind.playbackAudio,
     title: '这首歌播不了',
-    message: '文件可能已不在源里，或者网络断了',
+    message: '文件可能已不在源里，或者格式不支持',
     actionLabel: '重试',
     action: AppErrorAction.retry,
   ),
   AppErrorKind.playbackVideo: AppErrorCopy(
     kind: AppErrorKind.playbackVideo,
     title: '这部片播不了',
-    message: '文件可能已不在源里，或者网络断了',
+    message: '文件可能已不在源里，或者格式不支持',
     actionLabel: '重试',
     action: AppErrorAction.retry,
   ),
-  AppErrorKind.playbackNetwork: AppErrorCopy(
-    kind: AppErrorKind.playbackNetwork,
+  AppErrorKind.playbackOffline: AppErrorCopy(
+    kind: AppErrorKind.playbackOffline,
     title: '网络断了',
     message: '检查网络后继续播放',
     actionLabel: '重试',
@@ -197,24 +197,42 @@ AppErrorInfo describeAppError(
   );
 }
 
+/// The explanation under the「播不了」titles when the failure is a network one
+/// (UI spec §2.2): the title names what failed, this line says why.
+const playbackNetworkMessage = '检查网络，确认设备在当前网络里，再试一次';
+
 /// Maps a playback failure to its own fixed sentence triple (UI spec §2.2).
 ///
-/// Playback has three rows of its own: a network-class failure is「网络断了」,
-/// anything else is the track or video specific「播不了」copy. The context
-/// picks the row, so the video player passes [video]: true.
+/// - Playback that already got going and is then cut by the network becomes
+///   「网络断了」([midPlayback]).
+/// - Otherwise the title names what failed —「这首歌播不了」, or「这部片播不了」
+///   when [video] — and the explanation says why: the network sentence for
+///   network-class failures, the file sentence for everything else.
 AppErrorInfo describePlaybackError(
   Object? error, {
   required bool video,
+  bool midPlayback = false,
   String? detail,
   String? sourceId,
 }) {
-  final classified = classifyAppError(error);
-  final kind = classified == AppErrorKind.timeout
-      ? AppErrorKind.playbackNetwork
-      : (video ? AppErrorKind.playbackVideo : AppErrorKind.playbackTrack);
+  final network = classifyAppError(error) == AppErrorKind.timeout;
+  final base = appErrorCopy(
+    network && midPlayback
+        ? AppErrorKind.playbackOffline
+        : (video ? AppErrorKind.playbackVideo : AppErrorKind.playbackAudio),
+  );
+  final copy = network && !midPlayback
+      ? AppErrorCopy(
+          kind: base.kind,
+          title: base.title,
+          message: playbackNetworkMessage,
+          actionLabel: base.actionLabel,
+          action: base.action,
+        )
+      : base;
   final raw = detail ?? _rawDetail(error);
   return AppErrorInfo(
-    copy: appErrorCopy(kind),
+    copy: copy,
     detail: raw == null || raw.trim().isEmpty ? null : raw.trim(),
     sourceId: sourceId,
   );

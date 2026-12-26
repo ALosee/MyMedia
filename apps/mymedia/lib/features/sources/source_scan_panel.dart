@@ -378,6 +378,10 @@ Future<void> _confirmEmptyScan(
     );
   } catch (error) {
     if (!context.mounted) return;
-    context.showErrorToast(error, sourceId: source.id);
+    context.showErrorToast(
+      error,
+      sourceId: source.id,
+      onRetry: () => _confirmEmptyScan(context, ref, source, mode: mode),
+    );
   }
 }

@@ -145,7 +145,10 @@ class PlayerController extends Notifier<PlayerViewState>
     if (engineState.error != _lastEngineError) {
       _lastEngineError = engineState.error;
       if (engineState.error != null) {
-        nextError = _friendlyError(engineState.error!);
+        nextError = _friendlyError(
+          engineState.error!,
+          midPlayback: engineState.position > Duration.zero,
+        );
       }
     }
 
@@ -293,9 +296,15 @@ class PlayerController extends Notifier<PlayerViewState>
   Future<void> retry() => _loadCurrent();
 
   /// One line in the fixed design wording ("标题 · 说明"); the raw error only
-  /// goes to the log.
-  String _friendlyError(Object error) {
-    final info = describePlaybackError(error, video: false);
+  /// goes to the log. [midPlayback] is true when the failure arrived after
+  /// playback had already started, which turns a network failure into
+  /// 「网络断了」.
+  String _friendlyError(Object error, {bool midPlayback = false}) {
+    final info = describePlaybackError(
+      error,
+      video: false,
+      midPlayback: midPlayback,
+    );
     if (info.detail != null) {
       debugPrint('[MyMedia][playback:${info.kind.name}] ${info.detail}');
     }
