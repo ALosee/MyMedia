@@ -86,6 +86,8 @@
 | 源 | **OpenList only** + 可选 Local | 先验证一个适配器 |
 | 视频 | 暂不引入 | 后续用 media_kit 视频引擎 |
 
+> **实施现状（2026-12-26）**：上表只有「播放 just_audio + audio_service」「桌面播放 just_audio_media_kit」「元数据 audio_metadata_reader + Range 临时文件」「曲库 drift/SQLite」按原计划落地。其余差异：源改为标准 WebDAV / SMB / 本地目录（OpenList 走其 `/dav`）；媒体会话只用了 `audio_service`（Android / macOS），`audio_service_mpris` 与 `smtc_windows` 未引入；视频已引入 media_kit（libmpv）并做到视频库 + TMDB 刮削；元数据仍走 `audio_metadata_reader` + `dart:io` `HttpClient` 的 Range 请求（本地文件直接读），未做单独缓存层。同步状态实际是 `sources / tracks / videos / video_progress / favorites / playlists / playlist_items / settings` 八张表，没有单独的 `albums` / `artists` 派生表。
+
 ### 为什么不用 media_kit 直接做音乐？
 
 可行，而且和未来视频统一；但后台/媒体会话/通知需要自己包 `audio_service`，工作量和风险更高。just_audio 在音乐场景更省事。
@@ -245,6 +247,8 @@ Infra: OpenListSource · LocalSource · JustAudioEngine
 - 省电模式提示。
 
 > 如果 Windows SMTC 适配成本过高，v0.1 可以先保证“后台播放 + 托盘控制”，把系统媒体键放 P1；不要为此阻塞 MVP。
+
+> **实施现状（2026-12-26）**：上表只有 Android 与 macOS 两行的「audio_service」部分落地（`lib/playback/media_session.dart` 在 Android / iOS / macOS 走 audio_service，其余平台用 `NoopMediaSession`）。Windows / Linux 的系统媒体会话（`smtc_windows`、`audio_service_mpris`）、桌面托盘常驻、单实例、媒体键、耳机拔出暂停、来电 duck 都还没做；桌面端目前就是普通窗口，关闭即退出。
 
 ---
 

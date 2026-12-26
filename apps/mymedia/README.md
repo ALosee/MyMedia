@@ -23,7 +23,7 @@
 | macOS 启动 | 通过（Impeller / Metal） |
 | macOS 媒体控制 | 已接入 audio_service Now Playing 与遥控命令（按钮待人工确认） |
 | WebDAV / 本地源 | 本地 mock 覆盖 PROPFIND、重定向、错误映射、Range 桥接、本地目录与路径安全 |
-| 真实 WebDAV / SMB / 本地源 | 本地源与 mock 已测；真实 NAS 实例待联调 |
+| 真实 WebDAV / SMB / 本地源 | 本地源与 mock 已测；WebDAV（Alist）已在 Android 17 真机走通（2026-12-26）；SMB 与其他 NAS 实例待联调 |
 | Android debug 构建 | 通过（debug APK 约 246MB，全 ABI，含 full-flavor libmpv，不代表 release 包体） |
 | Android release split | 通过；v0.2.2 实测 arm64 45.6MB / armeabi-v7a 41.8MB / x86_64 51.1MB（v0.2.0 为 23.1 / 20.9 / 24.3MB，换 full-flavor libmpv 后增大） |
 | Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
@@ -282,6 +282,7 @@ lib/
 - 未做离线缓存 / 下载；播放依赖网络。
 - 扫描只做 upsert/更新，不自动删除源里已经消失的文件；移除媒体源会删除该源的本地索引。
 - Windows / Linux 系统媒体键与 MPRIS/SMTC 未接；App 需保持运行。
+- Linux 端不打包 libmpv（`media_kit_libs_linux` 只做初始化），运行时从系统加载 `libmpv.so` / `libmpv.so.2`，需要用户自行安装；macOS / Windows / Android 已随包内置。详见 `third_party/README.md` 与 `docs/发布与自动更新.md`。
 - Android 通知栏的上一首 / 播放暂停 / 下一首已在 Android 17 真机验证；macOS 通过 audio_service 接入 Now Playing，遥控按钮待人工确认；锁屏、耳机键、蓝牙和真机省电策略仍待验证。
 - M4A 的 moov 在文件尾部时，远程标签解析可能失败，会回退文件名。
 - LRC 目前按 UTF-8 读取，GBK 歌词可能乱码。

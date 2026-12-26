@@ -162,6 +162,8 @@ abstract class PlaybackEngine {
 
 > 版本号以 P0 锁定的 pub 最新稳定版为准；上面只表达选型，不锁死小版本。
 
+> **实施现状（`apps/mymedia/pubspec.yaml`）**：UI 用 Flutter 3.50 + Dart 3.14，状态用 `flutter_riverpod` 3、路由 `go_router` 18、数据库 `drift` 2 + `drift_flutter`、网络 `dio` 5、安全存储 `flutter_secure_storage` 11、动画 `flutter_animate`、桌面 `window_manager`、文件选择 `file_picker`、权限 `permission_handler`、亮度 `screen_brightness`、包信息 `package_info_plus`、打开外部文件 `open_filex`。**没有引入**：`freezed` / `json_serializable`（模型是手写类）、`tray_manager` / `hotkey_manager` / `launch_at_startup`（无托盘、无常驻、无全局快捷键）、`wakelock_plus`（视频画面用 media_kit 的 `Video(wakelock: true)`）、`logging`（日志用 `debugPrint`）、独立图片缓存库（封面与 TMDB 海报各自落盘）。分发方式是 Android split APK、macOS dmg、Windows Inno Setup exe、Linux tar.gz，见 [发布与自动更新.md](./发布与自动更新.md)。
+
 ---
 
 ## 4. 备选方案对比
@@ -284,6 +286,8 @@ class SourceCapabilities {
 - **macOS**：v1 直接分发 dmg（非 MAS），避免沙箱对任意路径的限制；若未来上 MAS，改用 security-scoped bookmarks。
 - **Windows**：注意长路径、盘符变化、UNC 路径；盘符失效时给出明确错误。
 
+> **实施现状**：Android 未实现 SAF `content://` 目录选择，实际做法是让用户手动填本机路径，并在保存时申请 `READ_MEDIA_AUDIO` / `READ_MEDIA_VIDEO` 权限后按共享存储路径直读；桌面端按路径直读，`file_picker` 用于「浏览」选目录（macOS 已加 user-selected 只读沙盒权限）。
+
 ### 6.3 OpenList 源（核心）
 
 两种模式，默认 A，失败降级 B：
@@ -334,6 +338,8 @@ class SourceCapabilities {
 - **WebDAV**：通用源，覆盖 NAS（群晖、威联通）、Nextcloud、坚果云等；v1 支持。
 - **SMB**：v1 通过 OpenList 的 `smb` 驱动间接支持；原生 SMB（libsmb2 FFI）放 P3。这样避免在 v1 引入一套跨平台 SMB 栈。
 - **FTP/SFTP**：同理，先走 OpenList；不单独做。
+
+> **实施现状**：WebDAV 与原生 SMB 都已实现，是本项目当前的两类网络源（OpenList 只通过其标准 WebDAV 入口接入）。WebDAV 走 `PROPFIND` 深度 1 验证 + Basic 认证，可在源选项里忽略自签证书错误；SMB 通过 `dart_smb2`（libsmb2 FFI）连接，播放时由应用内回环 HTTP 服务按 `Range` 转发给播放器，思路与 6.7 一致（只服务 SMB，不是通用代理）。FTP/SFTP 仍未做。
 
 ### 6.7 本地回环代理（按需）
 
@@ -414,6 +420,13 @@ media_kit 侧关键映射：
 低端 Android 预设：缓存 128MiB、关闭 `video-sync` 高级项、字幕渲染字号上限、禁用背景模糊。  
 桌面/4K 预设：缓存 256MiB、开 HDR 直通、允许更好的缩放算法。
 
+> **实施现状**：上表只有 `hwdec` 与缓存两项被显式设置，其余参数走 media_kit / libmpv 默认值。
+>
+> - 缓存：`MediaKitVideoEngine(bufferSize: 64 * 1024 * 1024)`，即 `demuxer-max-bytes` 取 64 MiB，不再按低端/桌面分档；没有 HDR 直通、色调映射、`video-sync`、`interpolation` 等预设。
+> - `hwdec`：UI 不指定时用 media_kit 的平台默认（桌面为 `auto`；Android 为 `auto-safe`，模拟器下 media_kit 会强制成 `no`）；诊断面板的「用软件解码重开」会以 `hwdec=no` 重建引擎，只对当前会话生效。
+> - **Android 额外限制**：`lib/playback/media_kit_video_engine.dart` 在引擎初始化后把 `hwdec-codecs` 覆盖为 `h264,mpeg4,mpeg2video,vp8`，即只有这四种 8-bit 编码走 MediaCodec，HEVC / VP9 / AV1 一律软解。原因是 media_kit 默认的 `hwdec-codecs=h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1` 会落到 `mediacodec-copy`，而该路径只认 8-bit NV12，10-bit（TP10）HEVC/VP9/AV1 会花屏发绿。
+> - 字幕：`libass: true`，Android 指定 `assets/fonts/NotoSansSC-Regular.ttf` 作为 libass 兜底字体；`sub-auto` / `sub-codepage` / `sub-ass-override` 未设置，外挂字幕匹配与 GBK 识别都还没做。
+
 ### 7.3 硬件解码矩阵
 
 | 平台 | 首选 | 兜底 | 备注 |
@@ -465,6 +478,8 @@ media_kit 侧关键映射：
 - 空格播放/暂停，←/→ ±5s，Shift+←/→ ±30s，↑/↓ 音量，F 全屏，Esc 退出，S 字幕，A 音轨；
 - 鼠标悬停显示控制栏，滚轮调音量，双击全屏；
 - 支持全局媒体键（P2）。
+
+> **实施现状**：实际实现的桌面键位与上表不同——空格播放 / 暂停、`←` / `→` ±10 秒、`↑` / `↓` 音量 ±5%、`F` 全屏、`M` 静音、`Esc` 退出全屏（仅在已全屏时生效）；没有 Shift ±30 秒、S / A 快捷键，也没有全局媒体键。移动端手势已实现横滑 seek、左侧竖滑亮度、右侧竖滑音量与锁定，双击 / 长按加速 / 双指缩放未做。
 
 通用：
 
@@ -518,6 +533,8 @@ media_kit 侧关键映射：
 | 字号 | Display 28/32、Title 20/24、Body 14/16、Caption 12 |
 | 动效 | 快 120ms、标准 200ms、页面 280–320ms |
 | 模糊 | 仅播放器覆盖层/底部 sheet；低端机关闭 |
+
+> **实施现状（以 `apps/mymedia/lib/ui/theme.dart` 为准）**：实际配色已经按 FlClash 方向调整，与上表不同——深色背景 `#0D0E10`、表面 `#16171A` / `#1E2024`、强调色暖橙 `#FF8A3C`（浅色主题背景 `#F2F3F5`、表面 `#FFFFFF` / `#F7F8FA`、强调色 `#F97316`）；强调色不做海报取色动态替换。模糊（「液态玻璃」）是全局外观设置（无 / 标准 / 极致，默认标准），作用于导航栏、迷你播放器、顶栏按钮、菜单、表单抽屉与对话框，用 Flutter `BackdropFilter` + 自绘路径近似，内容卡片始终为实色。字体方面打包了 `assets/fonts/NotoSansSC-Regular.ttf`（主要给 Android 上的 libass 字幕做兜底），界面中文仍用系统字体。
 
 字体：
 
@@ -653,6 +670,8 @@ class PlaybackProgress {
 
 v1 不做全库扫描，`dir_cache` 只缓存最近访问目录，TTL 5–15 分钟；退出可清。数据库目标 <10MB。
 
+> **实施现状**：`SourceKind` 实际取值是 `demo / webdav / local / smb`（没有 `openlist` / `baidu` / `wopan`，OpenList 走 WebDAV）；`lib/data/app_database.dart` 当前 schema v5 的表是 `sources`、`tracks`、`videos`、`video_progress`、`favorites`、`playlists`、`playlist_items`、`settings`，没有 `accounts`、`progress`、`dir_cache` 三张表，音乐与视频各有一份进度表。全库扫描（音频 + 视频）已经做了，不再是「v1 不做全库扫描」；9.3 的跨设备续播同步仍未实现。
+
 ### 9.3 跨设备续播同步（Should）
 
 不搭后端，利用用户自己的 WebDAV/OpenList：
@@ -735,6 +754,8 @@ MyMedia/
 ```
 
 单 App + 3 个本地 package 足够；不必一开始上 melos 微服务化。用 `melos` 只是方便多包脚本，可选。
+
+> **实施现状**：没有拆本地 package，全部代码都在 `apps/mymedia/lib`，按目录分层：`app/`（app、router、shell、providers）、`core/`（文件名 / 视频名解析、格式化、ID）、`domain/`（纯 Dart 模型与接口）、`data/`（`sources/` 适配器、demo、drift DB、metadata、lyrics、TMDB、更新服务）、`playback/`（`JustAudioEngine`、`MediaKitVideoEngine`、media session）、`features/`（home / library / player / sources / settings / video）、`ui/`（设计 token、主题、通用组件）。`packages/` 与 `tool/` 未建立；`apps/mymedia/third_party/` 用于放 vendored 的 `media_kit_libs_*`（见其中的 README）。边界规则相应改为：`domain/` 不依赖 Flutter 和具体网盘，`data/` 不依赖 UI，`playback/` 只依赖 domain + Flutter，UI 不直接调用 just_audio / dio / drift，统一走 controller 与 service。
 
 ### 11.2 边界规则
 

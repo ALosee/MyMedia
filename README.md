@@ -13,6 +13,8 @@
 
 Android 按 CPU 架构分包，不提供 universal APK；不确定时选 `arm64`。应用内更新会自动选择与当前设备匹配的安装包。
 
+Linux 包不内置 libmpv，解压后需要系统已装 `libmpv`（例如 `sudo apt install libmpv2` 或 `mpv`）；macOS / Windows / Android 已随包内置。iOS 暂未提供安装包。
+
 安装后可在 **设置 → 关于 → 检查更新** 中检查、下载并打开新版本安装包。
 
 ## 文档
