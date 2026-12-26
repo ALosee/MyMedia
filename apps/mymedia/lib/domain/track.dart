@@ -22,6 +22,7 @@ class Track {
     this.size,
     this.mtime,
     this.metadataState = MetadataState.ok,
+    this.missing = false,
   });
 
   final String id;
@@ -42,6 +43,10 @@ class Track {
   final int? size;
   final DateTime? mtime;
   final MetadataState metadataState;
+
+  /// True when the track disappeared from its source but is kept because it
+  /// is favourited. Only the favourites list shows it (greyed out).
+  final bool missing;
 
   String get displayTitle {
     final value = title.trim();
@@ -86,6 +91,7 @@ class Track {
     int? sampleRate,
     String? coverPath,
     MetadataState? metadataState,
+    bool? missing,
   }) {
     return Track(
       id: id,
@@ -106,6 +112,7 @@ class Track {
       size: size,
       mtime: mtime,
       metadataState: metadataState ?? this.metadataState,
+      missing: missing ?? this.missing,
     );
   }
 
@@ -142,6 +149,26 @@ class Artist {
 
   final String name;
   final List<Track> tracks;
+}
+
+/// A user-built playlist (「歌单」). The playback queue keeps the name
+/// 「播放列表」so the two never get confused.
+class Playlist {
+  const Playlist({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    this.trackIds = const [],
+  });
+
+  final String id;
+  final String name;
+  final DateTime createdAt;
+
+  /// Track ids in playlist order.
+  final List<String> trackIds;
+
+  int get trackCount => trackIds.length;
 }
 
 String _basename(String path) {

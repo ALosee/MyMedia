@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../domain/media.dart';
+import '../domain/scan.dart';
 import '../domain/source_config.dart';
 import '../domain/track.dart' as domain;
 import '../domain/video.dart' as video_domain;
@@ -49,6 +50,11 @@ class Tracks extends Table {
   TextColumn get metadataState =>
       text().withDefault(const Constant('pending'))();
   TextColumn get mediaType => text().withDefault(const Constant('audio'))();
+
+  /// Set when the track vanished from its source but is kept because it is
+  /// favourited: the favourites list shows it as「源中已不存在」and the user
+  /// decides. A later scan that sees the file again clears the flag.
+  BoolColumn get missing => boolean().withDefault(const Constant(false))();
   DateTimeColumn get lastSeenAt => dateTime().nullable()();
 
   @override
@@ -152,7 +158,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -198,9 +204,15 @@ class AppDatabase extends _$AppDatabase {
             );
           }
         }
-        await customStatement(
-          "DELETE FROM sources WHERE kind = 'openList'",
-        );
+        await customStatement("DELETE FROM sources WHERE kind = 'openList'");
+      }
+      if (from < 6) {
+        // A v1 fixture (or a half-created install) may not have the tracks
+        // table yet; only alter it when it is really there.
+        if (await _tableExists('tracks') &&
+            !await _columnExists('tracks', 'missing')) {
+          await m.addColumn(tracks, tracks.missing);
+        }
       }
     },
   );
@@ -361,13 +373,130 @@ class AppDatabase extends _$AppDatabase {
     return batch((batch) => batch.insertAllOnConflictUpdate(videos, rows));
   }
 
-  Future<void> deleteStaleVideos(String accountId, DateTime scanStartedAt) {
-    return (delete(videos)..where(
-          (table) =>
-              table.accountId.equals(accountId) &
-              table.lastSeenAt.isSmallerThanValue(scanStartedAt),
-        ))
-        .go();
+  /// Settings key holding the start time of the last scan of [media] that
+  /// completed in full for [accountId]. Stale-entry cleanup compares
+  /// `lastSeenAt` against it.
+  static String scanMarkerKey(String accountId, ScanMedia media) =>
+      'scan.startedAt.${media.name}.$accountId';
+
+  /// Records that a scan of [media] for [accountId] started at [startedAt]
+  /// and completed in full — including a scan that saw nothing, which is the
+  /// only trace of a source that was legitimately emptied.
+  Future<void> recordScanMarker({
+    required String accountId,
+    required ScanMedia media,
+    required DateTime startedAt,
+  }) {
+    return setSetting(
+      scanMarkerKey(accountId, media),
+      startedAt.toIso8601String(),
+    );
+  }
+
+  Future<DateTime?> lastScanStartedAt(String accountId, ScanMedia media) async {
+    final raw = await getSetting(scanMarkerKey(accountId, media));
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  /// Videos of [accountId] that were not seen by the scan that started at
+  /// [scanStartedAt]. Rows with a NULL `lastSeenAt` (written before the column
+  /// was populated) count as stale too: SQL `NULL < x` never matches, so they
+  /// are matched explicitly.
+  Expression<bool> _staleVideoPredicate(
+    String accountId,
+    DateTime scanStartedAt,
+  ) {
+    return videos.accountId.equals(accountId) &
+        (videos.lastSeenAt.isNull() |
+            videos.lastSeenAt.isSmallerThanValue(scanStartedAt));
+  }
+
+  /// Tracks of [accountId] that were not seen by the scan that started at
+  /// [scanStartedAt], minus favourites: a favourited track is kept and shown
+  /// as missing so the user decides. NULL `lastSeenAt` counts as stale.
+  Expression<bool> _staleTrackPredicate(
+    String accountId,
+    DateTime scanStartedAt,
+    List<String> favoriteIds,
+  ) {
+    final stale =
+        tracks.accountId.equals(accountId) &
+        (tracks.lastSeenAt.isNull() |
+            tracks.lastSeenAt.isSmallerThanValue(scanStartedAt));
+    return favoriteIds.isEmpty ? stale : stale & tracks.id.isNotIn(favoriteIds);
+  }
+
+  /// Deletes stale videos of [accountId] and the resume progress of each one.
+  Future<int> deleteStaleVideos(String accountId, DateTime scanStartedAt) {
+    return transaction(() async {
+      final stale = _staleVideoPredicate(accountId, scanStartedAt);
+      final ids = await (select(
+        videos,
+      )..where((_) => stale)).map((row) => row.id).get();
+      if (ids.isEmpty) return 0;
+      await (delete(videoProgress)..where(
+            (table) => table.accountId.equals(accountId) & table.id.isIn(ids),
+          ))
+          .go();
+      return (delete(videos)..where((table) => table.id.isIn(ids))).go();
+    });
+  }
+
+  Future<int> countStaleVideos(String accountId, DateTime scanStartedAt) async {
+    final count = videos.id.count();
+    final row =
+        await (selectOnly(videos)
+              ..addColumns([count])
+              ..where(_staleVideoPredicate(accountId, scanStartedAt)))
+            .getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// Handles stale tracks of [accountId]. A favourited track is never
+  /// deleted: it is flagged [Tracks.missing] so the favourites list can show
+  /// it as「源中已不存在」and the user decides. Every other stale track is
+  /// deleted, and playlist references to it go with it (the playlists
+  /// themselves stay, even when emptied). Returns how many rows were deleted.
+  Future<int> deleteStaleTracks(String accountId, DateTime scanStartedAt) {
+    return transaction(() async {
+      final stale = _staleTrackPredicate(accountId, scanStartedAt, const []);
+      final ids = await (select(
+        tracks,
+      )..where((_) => stale)).map((row) => row.id).get();
+      if (ids.isEmpty) return 0;
+
+      final favorites = (await favoriteTrackIds()).toSet();
+      final toDelete = ids.where((id) => !favorites.contains(id)).toList();
+      final toMark = ids.where(favorites.contains).toList();
+      if (toMark.isNotEmpty) {
+        await (update(tracks)..where((table) => table.id.isIn(toMark))).write(
+          const TracksCompanion(missing: Value(true)),
+        );
+      }
+      if (toDelete.isEmpty) return 0;
+      await (delete(
+        playlistItems,
+      )..where((table) => table.trackId.isIn(toDelete))).go();
+      return (delete(tracks)..where((table) => table.id.isIn(toDelete))).go();
+    });
+  }
+
+  Future<int> countStaleTracks(String accountId, DateTime scanStartedAt) async {
+    final count = tracks.id.count();
+    final favorites = await favoriteTrackIds();
+    final row =
+        await (selectOnly(tracks)
+              ..addColumns([count])
+              ..where(
+                _staleTrackPredicate(accountId, scanStartedAt, favorites),
+              ))
+            .getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  Future<List<String>> favoriteTrackIds() async {
+    final rows = await select(favorites).get();
+    return rows.map((row) => row.trackId).toList();
   }
 
   Future<void> deleteVideosForAccount(String accountId) {
@@ -425,6 +554,22 @@ class AppDatabase extends _$AppDatabase {
       await into(favorites)
           .insertOnConflictUpdate(FavoritesCompanion.insert(trackId: trackId));
     }
+  }
+
+  /// Removes one track from the library for good. Its favourite mark and every
+  /// playlist reference go with it; the playlists themselves stay, even when
+  /// emptied. This is the user's answer to a favourited track that vanished
+  /// from its source (「从收藏移除 / 从曲库移除」).
+  Future<void> removeTrack(String trackId) {
+    return transaction(() async {
+      await (delete(
+        playlistItems,
+      )..where((table) => table.trackId.equals(trackId))).go();
+      await (delete(
+        favorites,
+      )..where((table) => table.trackId.equals(trackId))).go();
+      await (delete(tracks)..where((table) => table.id.equals(trackId))).go();
+    });
   }
 
   Future<String?> getSetting(String key) async {
@@ -551,6 +696,7 @@ extension TrackRowMapper on TrackRow {
         'pending' => domain.MetadataState.pending,
         _ => domain.MetadataState.ok,
       },
+      missing: missing,
     );
   }
 }

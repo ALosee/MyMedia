@@ -8,6 +8,7 @@ import '../features/home/home_screen.dart';
 import '../features/library/album_detail_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/player/now_playing_screen.dart';
+import '../features/playlist/playlist_detail_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/sources/sources_screen.dart';
 import '../features/video/video_library_screen.dart';
@@ -34,10 +35,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/library',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: const LibraryScreen(),
-            ),
+            pageBuilder: (context, state) {
+              final tab = switch (state.uri.queryParameters['tab']) {
+                'albums' => 1,
+                'artists' => 2,
+                'playlists' => 3,
+                _ => 0,
+              };
+              return NoTransitionPage(
+                key: state.pageKey,
+                child: LibraryScreen(initialTab: tab),
+              );
+            },
           ),
           GoRoute(
             path: '/videos',
@@ -50,7 +59,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sources',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: const SourcesScreen(),
+              child: SourcesScreen(
+                openAddOnStart: state.uri.queryParameters['add'] == '1',
+              ),
             ),
           ),
           GoRoute(
@@ -71,6 +82,27 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: album == null
                 ? const _MissingAlbumScreen()
                 : AlbumDetailScreen(album: album),
+            transitionDuration: const Duration(milliseconds: 200),
+            reverseTransitionDuration: const Duration(milliseconds: 160),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                    reverseCurve: Curves.easeInCubic,
+                  );
+                  return FadeTransition(opacity: curved, child: child);
+                },
+          );
+        },
+      ),
+      GoRoute(
+        path: '/playlist/:id',
+        pageBuilder: (context, state) {
+          final playlistId = state.pathParameters['id'] ?? '';
+          return CustomTransitionPage(
+            key: state.pageKey,
+            child: PlaylistDetailScreen(playlistId: playlistId),
             transitionDuration: const Duration(milliseconds: 200),
             reverseTransitionDuration: const Duration(milliseconds: 160),
             transitionsBuilder:

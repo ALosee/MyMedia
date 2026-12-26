@@ -165,10 +165,18 @@ class VideoScanProgress {
 }
 
 class VideoScanResult {
-  const VideoScanResult({required this.videos, required this.directories});
+  const VideoScanResult({
+    required this.videos,
+    required this.directories,
+    this.removed = 0,
+  });
 
   final int videos;
   final int directories;
+
+  /// Videos deleted because the scan no longer saw them (only set when the
+  /// scan completed in full and saw at least one video).
+  final int removed;
 }
 
 class VideoScrapeResult {

@@ -15,6 +15,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
 import '../player/playlist_button.dart';
+import '../playlist/add_to_playlist_panel.dart';
 import '../sources/source_type_ui.dart';
 import '../video/video_play_request.dart';
 
@@ -53,10 +54,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
     final player = ref.watch(playerControllerProvider);
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
+    final playlists = ref.watch(playlistsProvider).value ?? const <Playlist>[];
+    final trackById = {for (final track in tracks) track.id: track};
     final controller = ref.read(playerControllerProvider.notifier);
     final current = player.currentTrack;
-    final startTrack = current ?? (tracks.isEmpty ? null : tracks.first);
-    final previewTracks = tracks.take(5).toList();
+    // Missing favourites live in the 收藏 tab only; they never show on 首页.
+    final playableTracks = tracks
+        .where((track) => !track.missing)
+        .toList();
+    final startTrack =
+        current ?? (playableTracks.isEmpty ? null : playableTracks.first);
+    final previewTracks = playableTracks.take(5).toList();
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final overlayInset = AppOverlayInset.of(context);
 
@@ -75,9 +83,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onRetry: () => ref.invalidate(tracksProvider),
           )
         else if (previewTracks.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.library_music_outlined,
             title: '曲库还是空的',
+            message: '添加一个媒体源，扫描后歌曲就会出现在这里',
+            actionLabel: '添加媒体源',
+            onAction: () => context.go('/sources?add=1'),
             compact: true,
           )
         else
@@ -110,6 +121,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       controller.addToQueue(previewTracks[index]);
                       _queueMessage('已加入队列');
                     },
+                    onAddToPlaylist: () async {
+                      final added = await showAddToPlaylistPanel(
+                        context,
+                        previewTracks[index],
+                      );
+                      if (added != null && mounted) {
+                        _queueMessage('已添加到「$added」');
+                      }
+                    },
                   ),
                 ],
               ],
@@ -133,9 +153,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onRetry: () => ref.invalidate(sourcesProvider),
           )
         else if (sources.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.cloud_queue_rounded,
             title: '还没有媒体源',
+            message: '支持 WebDAV、SMB 和本地目录',
+            actionLabel: '添加媒体源',
+            onAction: () => context.go('/sources?add=1'),
             compact: true,
           )
         else
@@ -257,6 +280,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         playlist: continueWatchingQueue,
                                         playlistIndex: index,
                                       ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                        ],
+                        if (playlists.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: SectionHeader(
+                              title: '我的歌单',
+                              actionLabel: '全部',
+                              onAction: () =>
+                                  context.go('/library?tab=playlists'),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: 190,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: playlists.take(6).length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 14),
+                                itemBuilder: (context, index) {
+                                  final playlist = playlists[index];
+                                  final coverTracks = <Track>[
+                                    for (final id in playlist.trackIds.take(4))
+                                      if (trackById[id] != null)
+                                        trackById[id]!,
+                                  ];
+                                  return _PlaylistShelfCard(
+                                    playlist: playlist,
+                                    coverTracks: coverTracks,
+                                    onTap: () => context.push(
+                                      '/playlist/${playlist.id}',
                                     ),
                                   );
                                 },
@@ -773,6 +833,65 @@ class _SourceRow extends StatelessWidget {
                 ),
               ),
               Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaylistShelfCard extends StatelessWidget {
+  const _PlaylistShelfCard({
+    required this.playlist,
+    required this.coverTracks,
+    required this.onTap,
+  });
+
+  final Playlist playlist;
+  final List<Track> coverTracks;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return SizedBox(
+      width: 132,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(14),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlaylistCover(
+                name: playlist.name,
+                tracks: coverTracks,
+                size: 132,
+                radius: 14,
+              ),
+              const SizedBox(height: 9),
+              Text(
+                playlist.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${playlist.trackCount} 首',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: colors.muted),
+              ),
             ],
           ),
         ),

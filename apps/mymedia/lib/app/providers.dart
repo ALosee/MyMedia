@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/app_database.dart';
+import '../data/library_cleanup_service.dart';
 import '../data/library_service.dart';
 import '../data/lyrics_service.dart';
 import '../data/metadata_service.dart';
+import '../data/playlist_store.dart';
 import '../data/secure_token_store.dart';
 import '../data/source_service.dart';
 import '../data/update_service.dart';
@@ -69,6 +71,22 @@ final libraryServiceProvider = Provider<LibraryService>((ref) {
 
 final lyricsServiceProvider = Provider<LyricsService>((ref) {
   return LyricsService(ref.watch(sourceServiceProvider));
+});
+
+final libraryCleanupServiceProvider = Provider<LibraryCleanupService>((ref) {
+  return LibraryCleanupService(ref.watch(databaseProvider));
+});
+
+/// How many indexed rows of a source its last completed scans no longer saw.
+/// Recomputed whenever the library changes, so the source card menu reflects
+/// scan cleanup and manual cleanup without any extra bookkeeping.
+final staleCountProvider = FutureProvider.family<StaleEntryCount, String>((
+  ref,
+  sourceId,
+) async {
+  ref.watch(tracksProvider);
+  ref.watch(videosProvider);
+  return ref.watch(libraryCleanupServiceProvider).countStale(sourceId);
 });
 
 /// Overridden in `main()` with the platform media session; the no-op default
@@ -198,7 +216,10 @@ final albumsProvider = Provider<List<Album>>((ref) {
   final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
   final grouped = <String, List<Track>>{};
 
+  // Missing favourites belong to the 收藏 tab only — albums are derived from
+  // the tracks that are still there.
   for (final track in tracks) {
+    if (track.missing) continue;
     grouped.putIfAbsent(track.albumKey, () => <Track>[]).add(track);
   }
 
@@ -227,6 +248,7 @@ final artistsProvider = Provider<List<Artist>>((ref) {
   final grouped = <String, List<Track>>{};
 
   for (final track in tracks) {
+    if (track.missing) continue;
     grouped.putIfAbsent(track.displayArtist, () => <Track>[]).add(track);
   }
 
@@ -234,4 +256,36 @@ final artistsProvider = Provider<List<Artist>>((ref) {
       .map((entry) => Artist(name: entry.key, tracks: entry.value))
       .toList()
     ..sort((a, b) => a.name.compareTo(b.name));
+});
+
+final playlistStoreProvider = Provider<PlaylistStore>((ref) {
+  return PlaylistStore(ref.watch(databaseProvider));
+});
+
+/// User-built playlists (「歌单」), each with its track ids in playlist order.
+final playlistsProvider = StreamProvider<List<Playlist>>((ref) {
+  return ref.watch(playlistStoreProvider).watchPlaylists();
+});
+
+/// Tracks of one playlist in playlist order. Ids that no longer resolve to a
+/// track (deleted outside the playlist) are skipped.
+final playlistTracksProvider = Provider.family<List<Track>, String>((
+  ref,
+  playlistId,
+) {
+  final playlists = ref.watch(playlistsProvider).value ?? const <Playlist>[];
+  Playlist? playlist;
+  for (final candidate in playlists) {
+    if (candidate.id == playlistId) {
+      playlist = candidate;
+      break;
+    }
+  }
+  if (playlist == null) return const <Track>[];
+  final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
+  final byId = {for (final track in tracks) track.id: track};
+  return [
+    for (final id in playlist.trackIds)
+      if (byId[id] != null) byId[id]!,
+  ];
 });

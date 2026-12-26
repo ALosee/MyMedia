@@ -124,6 +124,7 @@ class AdaptivePanelShell extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
+    this.trailing,
     this.onClose,
     this.closeEnabled = true,
     required this.body,
@@ -133,6 +134,7 @@ class AdaptivePanelShell extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? leading;
+  final Widget? trailing;
   final VoidCallback? onClose;
   final bool closeEnabled;
   final Widget body;
@@ -202,6 +204,7 @@ class AdaptivePanelShell extends StatelessWidget {
                     ],
                   ),
                 ),
+                ?trailing,
                 if (onClose != null)
                   IconButton(
                     tooltip: '关闭',
