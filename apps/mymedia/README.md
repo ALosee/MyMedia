@@ -8,7 +8,7 @@
 - 曲库：drift / SQLite
 - 媒体源：WebDAV（PROPFIND / Basic 认证）、SMB2/3（`dart_smb2` + 本地 HTTP Range 桥接）、本地目录（`file://`）
 - 视频字幕：libmpv / libass 直接渲染到画面（保留 ASS/SSA 样式与内嵌字体；Android 内置 Noto Sans SC 兜底字体）；PGS / SUP 蓝光字幕依赖 third_party 的 libmpv 构建（见 `third_party/README.md`）
-- Android 硬件解码：仅 8-bit 编码（h264 / mpeg4 / mpeg2video / vp8）走 MediaCodec；HEVC / VP9 / AV1 走软件解码（v0.2.2 起，原因见「已知限制」）
+- Android 硬件解码：仅 8-bit 编码（h264 / mpeg4 / mpeg2video / vp8）走 MediaCodec；HEVC / VP9 / AV1 走软件解码（v0.2.2 起，原因见「视频 P0 验证」的当前实现说明）
 - 源管理：按「网络存储 / 本地存储 / 内置」分组；添加/编辑在手机为底部表单抽屉，桌面为右侧抽屉；扫描进度同样使用自适应面板
 - UI：深色影院风 + 浅色主题、响应式、Now Playing / 队列 / LRC 歌词，主要按钮统一使用 FlClash 式弹簧按压
 
@@ -125,6 +125,8 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 "$ANDROID_HOME/emulator/emulator" -avd MyMedia_Pixel9 -gpu host -memory 4096 -cores 4
 "$ANDROID_HOME/platform-tools/adb" install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
+
+Windows 开发机上 Android SDK 位于 `%LOCALAPPDATA%\Android\sdk`（见本地 `android/local.properties` 的 `sdk.dir`），上述脚本里的 `$ANDROID_HOME/...` 换成 `$LOCALAPPDATA/Android/sdk/...` 即可。
 
 ## 演示媒体
 
@@ -292,7 +294,7 @@ lib/
 
 ## 下一步
 
-1. 拿真实 WebDAV / SMB 实例联调：验证 → 扫描 → 播放 → seek → 歌词；
+1. 拿真实 SMB 与其他 WebDAV 服务端（Nextcloud、群晖等）联调：验证 → 扫描 → 播放 → seek → 歌词；WebDAV（Alist）已走通，见「已知限制」；
 2. Android 真机：锁屏、耳机键、蓝牙、厂商省电策略；
 3. 决定是否在 M1 把桌面媒体会话换成 audio_service + MPRIS/SMTC；
 4. 进入 M1：播放列表、批量元数据、封面缓存、错误态与弱网优化。
