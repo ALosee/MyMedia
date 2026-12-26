@@ -6,6 +6,16 @@
 
 > **路线更新（2026-11-17）**：执行顺序调整为“音乐优先”。先做 OpenList 音乐 MVP，验证架构与 UI；视频与各家网盘直连后置。执行方案见 [MyMedia-音乐优先-MVP-v0.2.md](./MyMedia-音乐优先-MVP-v0.2.md)。本文件保留为长期技术参考。
 
+> **实施现状（2026-12-26 更新）**：本文是 2026-11-17 的规划稿，实际实现与部分选型已有出入；功能与验证状态以代码和 [apps/mymedia/README.md](../apps/mymedia/README.md) 为准。主要差异：
+>
+> - **播放内核**：只用 media_kit（libmpv）；fvp 对比没有做（是否放弃**待确认**）。
+> - **媒体源**：最终实现为标准 WebDAV、SMB / CIFS（`dart_smb2` + 应用内回环 HTTP Range 桥接）与本地目录；OpenList 只通过其标准 WebDAV 入口（通常 `/dav`）接入，旧 OpenList API 适配器已弃用（数据库 v5 迁移会移除旧 OpenList 源及其索引）。百度 / 联通直连未做。
+> - **Android 本地目录**：按共享存储路径读取（`READ_MEDIA_AUDIO` / `READ_MEDIA_VIDEO`），未实现 SAF `content://` 目录选择。
+> - **视频**：已实现视频库（电影 / 剧集）、续播与继续观看、TMDB 刮削、libmpv / libass 字幕（含 PGS / SUP，依赖 `apps/mymedia/third_party` 的 libmpv 构建）与应用内更新。Android 上 HEVC / VP9 / AV1 走软件解码，只有 h264 / mpeg4 / mpeg2video / vp8 走 MediaCodec 硬解（原因见 apps/mymedia/README.md）。
+> - **音乐**：播放用 just_audio，Windows / Linux 走 `just_audio_media_kit`；系统媒体会话用 audio_service（Android / macOS；Windows / Linux 未接）。
+> - **未实现 / 后置**：离线缓存与下载、跨设备续播、HDR 直通与色调映射、PiP、SAF、桌面系统媒体键与 MPRIS / SMTC、播放列表 UI。
+> - **分发方式**：实际为 Android split APK、macOS dmg、Windows Inno Setup exe、Linux tar.gz（不是第 3 节表中列的 MSIX / AppImage / AAB 等）；应用内更新走 GitHub Releases + 语义化版本比较（见 [发布与自动更新.md](./发布与自动更新.md)）。
+
 ---
 
 ## 0. 结论先行

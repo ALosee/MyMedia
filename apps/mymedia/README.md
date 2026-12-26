@@ -4,9 +4,11 @@
 
 - Flutter 3.50 / Dart 3.14
 - 四端工程：Android / macOS / Windows / Linux
-- 播放：just_audio；桌面 Windows/Linux 走 media_kit（libmpv）
+- 播放：音乐用 just_audio（Windows / Linux 走 `just_audio_media_kit`，底层 libmpv）；视频用 media_kit（libmpv）
 - 曲库：drift / SQLite
 - 媒体源：WebDAV（PROPFIND / Basic 认证）、SMB2/3（`dart_smb2` + 本地 HTTP Range 桥接）、本地目录（`file://`）
+- 视频字幕：libmpv / libass 直接渲染到画面（保留 ASS/SSA 样式与内嵌字体；Android 内置 Noto Sans SC 兜底字体）；PGS / SUP 蓝光字幕依赖 third_party 的 libmpv 构建（见 `third_party/README.md`）
+- Android 硬件解码：仅 8-bit 编码（h264 / mpeg4 / mpeg2video / vp8）走 MediaCodec；HEVC / VP9 / AV1 走软件解码（v0.2.2 起，原因见「已知限制」）
 - 源管理：按「网络存储 / 本地存储 / 内置」分组；添加/编辑在手机为底部表单抽屉，桌面为右侧抽屉；扫描进度同样使用自适应面板
 - UI：深色影院风 + 浅色主题、响应式、Now Playing / 队列 / LRC 歌词，主要按钮统一使用 FlClash 式弹簧按压
 
@@ -15,26 +17,28 @@
 | 项 | 状态 |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | 117 个测试通过 |
+| `flutter test` | 131 个测试通过（2026-12-26 运行） |
 | macOS Keychain 集成测试 | 通过（legacy keychain，无 provisioning 依赖） |
 | macOS debug 构建 | 通过 |
 | macOS 启动 | 通过（Impeller / Metal） |
 | macOS 媒体控制 | 已接入 audio_service Now Playing 与遥控命令（按钮待人工确认） |
 | WebDAV / 本地源 | 本地 mock 覆盖 PROPFIND、重定向、错误映射、Range 桥接、本地目录与路径安全 |
 | 真实 WebDAV / SMB / 本地源 | 本地源与 mock 已测；真实 NAS 实例待联调 |
-| Android debug 构建 | 通过（debug APK 178MB，全 ABI，不代表 release 包体） |
-| Android release split | arm64 23.1MB / armeabi-v7a 20.9MB / x86_64 24.3MB |
+| Android debug 构建 | 通过（debug APK 约 246MB，全 ABI，含 full-flavor libmpv，不代表 release 包体） |
+| Android release split | 通过；v0.2.2 实测 arm64 45.6MB / armeabi-v7a 41.8MB / x86_64 51.1MB（v0.2.0 为 23.1 / 20.9 / 24.3MB，换 full-flavor libmpv 后增大） |
 | Android 模拟器 | 通过（Pixel 9 / API 36 / arm64，HVF 加速） |
 | Android 后台通知 | 通过（真机 Android 17：上一首 / 播放暂停 / 下一首） |
 | Android 锁屏 / 耳机键 / 蓝牙 | 待真机验证 |
 | Windows / Linux 构建 | 需在对应系统验证 |
 | 视频 P0 · macOS 构建/启动 | 通过（media_kit 已初始化） |
 | 视频 P0 · macOS 演示视频 | 通过（本地 H.264 + AAC，画面正常） |
-| 视频 P0 · Android release split | 通过（arm64 37.4MB / v7a 34.6MB / x86_64 42.2MB） |
-| 视频 P0 · 真实远程源播放 | 待 WebDAV / SMB 真机联调 |
+| 视频 P0 · Android release split | 通过（v0.2.0 为 arm64 37.4MB / v7a 34.6MB / x86_64 42.2MB；v0.2.2 体积同上表） |
+| 视频 P0 · 真实远程源播放 | WebDAV（Alist）在 Xiaomi 2509FPN0BC / Android 17 真机播放通过（2026-12-26）；SMB 待联调 |
 | 视频 P1 · 视频库（电影 / 剧集） | Widget test 通过；待人工走查 |
-| 视频 P1 · 扫描 / 续播 / 继续观看 | 已实现；待真机走查 |
+| 视频 P1 · 扫描 / 续播 / 继续观看 | 续播 / 继续观看已在 Android 17 真机走查通过（2026-12-26）；扫描待真机走查 |
 | 视频 P1 · TMDB 刮削 | API / 服务单测通过；待真实 Key 走查 |
+| Android 10-bit HEVC 硬解花屏 | 已修复并真机验证（v0.2.2）：修复前画面发绿，现 HEVC 走软件解码画面正常，H.264 仍走 MediaCodec 硬解 |
+| libass 字幕渲染 | 已接入（v0.2.1）；真机确认 10-bit HEVC 影片内嵌中英 ASS 字幕正常显示 |
 
 > 播放路径已接通，但演示曲目尚未做自动化点击验证；打开 App 点首页播放即可人工确认。
 
@@ -53,7 +57,7 @@
 - Now Playing：沉浸式全屏播放页。移动端参考 Spotify：左上角向下收起，中间显示播放来源与艺术家，大幅封面下是当前歌词行，歌名右侧收藏，底部是放大的随机 / 上一首 / 弹簧播放 / 下一首 / 循环控制；队列、歌词和歌曲信息收进右上角更多菜单，复用 FlClash 式容器过渡。桌面端参考网易云播放页：左侧大封面，右侧顶部是标题 / 专辑 / 歌手与收藏，下方是居中的滚动歌词，底部是贯穿内容区的进度条与控制栏；播放列表和歌曲信息直接作为右上角一级按钮，不再进二级菜单。
 - 移动端收起播放页使用整页下滑过渡且不启用共享封面 Hero，避免页面仍可见时封面槽先变空造成闪烁；桌面端保留共享封面飞行和淡入淡出
 - Now Playing 的背景由封面派生色铺满整页并随曲目切换平滑过渡；当前歌词行与歌词列表都有克制的淡入和字号过渡
-- 主题：深色 / 浅色 / 跟随系统；设置页有 M0 状态面板
+- 主题：深色 / 浅色 / 跟随系统；设置页包含外观（主题、液态玻璃）、视频（TMDB 刮削）、关于（版本、GitHub 仓库、检查更新）
 - 视觉：参考 FlClash 的中性卡片布局、左侧栏 / 底部导航、Pill Tabs
 - 液态玻璃是全局外观设置（无 / 标准 / 极致，默认标准）：导航栏、迷你播放器、顶栏按钮、更多菜单、底部表单和对话框一起切换；页面内容延伸到导航与播放器下方，玻璃能模糊到真实内容。内容卡片保持实色，保证封面与文字可读性和滚动性能
 - 交互：全局无 Ink 水波纹；Tab 切换即时无重叠；Now Playing / 专辑详情有克制场景动画；侧栏使用 FlClash 式弹性滑动指示器；曲库 Tab 胶囊滑动
@@ -82,11 +86,13 @@ dart run build_runner build
 flutter run -d macos
 ```
 
-本机 Flutter 装在 `~/development/flutter`；如果 `flutter` 不在 PATH：
+macOS 本机 Flutter 装在 `~/development/flutter`（Windows 开发机在 `D:\flutter`）；如果 `flutter` 不在 PATH：
 
 ```bash
 export PATH="$HOME/development/flutter/bin:$PATH"
 ```
+
+Windows 上如果项目在 D 盘而 pub 缓存在 C 盘，Kotlin 增量编译可能报 `Could not close incremental caches ... different roots`；把 `PUB_CACHE` 指到与项目同盘的目录（例如 `PUB_CACHE=D:/pub-cache`）后重新 `flutter pub get` 再构建即可。
 
 macOS 如果 `xcode-select` 指向 CommandLineTools：
 
@@ -168,7 +174,9 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 - 播放中每 5 秒写入视频进度，暂停、退出和 seek 也会写；
 - 首页出现「继续观看」，点卡片从上次位置续播，播放页也可以「从头播放」；
 - 403 / 播放错误会自动失效 `ResolverCache`，从当前位置重新解析一次（30 秒内最多一次）；
-- 复用 P0 播放器的音轨 / 字幕轨 / 倍速 / seek；诊断面板默认关闭。
+- 复用 P0 播放器的音轨 / 字幕轨 / 倍速 / seek；诊断面板默认关闭；
+- 播放页提供视频信息面板（元数据、流与性能、音视频 / 字幕参数）、播放列表、手势（横滑 seek、左侧竖滑亮度、右侧竖滑音量）、锁定，以及播完 5 秒倒计时自动切下一集；
+- 全屏在桌面走 `window_manager`，移动端为沉浸式 + 横屏；桌面键盘：空格播放 / 暂停、`←` / `→` ±10 秒、`↑` / `↓` 音量、`F` 全屏、`M` 静音、`Esc` 退出全屏。
 
 ### TMDB 刮削
 
@@ -183,7 +191,7 @@ echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n MyMe
 
 「演示媒体」会同时提供 6 首演示音频和「Sintel」视频，视频库里直接可见。
 
-仍待：手动「重新刮削」入口、季/集级标题、NFO 支持、外挂字幕编码识别、PiP、桌面原生全屏、自动下一集、缩略图。
+仍待：手动「重新刮削」入口、季/集级标题、NFO 支持、外挂字幕（含编码识别）、PiP、缩略图。
 
 ## 视频 P0 验证
 
@@ -211,19 +219,22 @@ P0 技术验证通路仍然保留，用来确认 media_kit（libmpv）能否作�
 - 视频引擎是 `MediaKitVideoEngine`，UI 只依赖 `VideoEngine` 接口；
 - 演示视频通过 `DemoSource` 的视频分支走完整的 `list → resolve → StreamInfo` 路径，和其他媒体源行为一致；
 - 进入视频时会暂停音乐，并切换到 movie 音频会话；
-- 诊断面板提供「用软件解码重开」，用于区分 macOS 硬解问题和纹理渲染问题；
-- P1 已加入进度表、续播和继续观看；外挂字幕编码、PiP、原生全屏仍是后续；
-- Android 包体从音乐版的 arm64 23.1MB 增加到 37.4MB（含 0.8MB 演示视频），后续需要按 P0 结果决定是否接受。
+- 字幕由 libmpv / libass 直接在视频表面渲染（v0.2.1 起），保留 ASS/SSA 样式、定位与内嵌字体；Android 内置 Noto Sans SC 作为兜底字体；PGS / SUP 蓝光字幕依赖 `third_party` 中的 full-flavor libmpv；
+- 诊断面板提供「用软件解码重开」（`hwdec=no`，只对当前播放会话生效、不持久化），用于对比硬解 / 软解；
+- Android 上 MediaCodec 硬解只用于 h264 / mpeg4 / mpeg2video / vp8，HEVC / VP9 / AV1 走软件解码（v0.2.2 起）。原因：media_kit 的 Android 默认 `hwdec=auto-safe` 在 `vo=gpu` 下会落到 mpv 的 `mediacodec-copy`（MediaCodec ByteBuffer 回读），该路径只支持 8-bit NV12 输出；高通解码器对 10-bit HEVC/VP9/AV1 返回 10-bit（TP10）缓冲，mpv 按 8-bit 读取会花屏发绿。实现见 `lib/playback/media_kit_video_engine.dart` 的 `_androidHwdecCodecs`；
+- P1 已加入进度表、续播和继续观看；外挂字幕、PiP 仍是后续；
+- Android 包体：v0.2.0 音乐版 arm64 23.1MB；加入视频 P0 后 37.4MB；v0.2.2 换 full-flavor libmpv 后 arm64 45.6MB（另含 0.8MB 演示视频）。
 
 ## 目录结构
 
 ```
 lib/
-  app/        bootstrap、router、shell、providers
+  app/        app、router、shell、providers
+  core/       文件名 / 视频名解析、格式化、ID
   domain/     纯 Dart 模型与接口
-  data/       sources/（WebDAV、SMB、本地目录适配器）、demo、drift DB、metadata、lyrics
-  playback/   JustAudioEngine
-  features/   home / library / player / sources / settings
+  data/       sources/（WebDAV、SMB、本地目录适配器）、demo、drift DB、metadata、lyrics、TMDB、更新服务
+  playback/   JustAudioEngine、MediaKitVideoEngine（libmpv 视频）、media session
+  features/   home / library / player / sources / settings / video
   ui/         设计 token、主题、通用组件
 ```
 
@@ -258,7 +269,9 @@ lib/
 - [ ] 视频 P0 真实样本验证（4K HEVC / ASS / 多音轨 / seek）
 - [x] 视频 P1 基础（视频库、电影 / 剧集分类、扫描、续播 / 继续观看、视频根目录）
 - [x] 视频 P1 · TMDB 刮削（标题、年份、简介、海报；本地缓存）
-- [ ] 视频 P1 增强（手动重刮、季/集标题、NFO、外挂字幕、PiP、原生全屏、自动下一集）
+- [x] 视频字幕 libmpv / libass 渲染（含 PGS / SUP，v0.2.1）
+- [x] Android 10-bit HEVC 硬解花屏修复（v0.2.2，真机验证）
+- [ ] 视频 P1 增强（手动重刮、季/集标题、NFO、外挂字幕、PiP）
 
 ## 已知限制
 
@@ -272,7 +285,9 @@ lib/
 - LRC 目前按 UTF-8 读取，GBK 歌词可能乱码。
 - 播放列表表已建，UI 未做。
 - 本地目录源在 Android 上需手动输入可访问的路径（系统 SAF 的 `content://` 目录尚不支持）；iOS 目录选择与书签持久化未做。
-- WebDAV / SMB 仅在本地 mock / 单元测试验证；真实 NAS、不同 WebDAV 服务端（Nextcloud、群晖、Alist）仍需真机联调。
+- WebDAV 已用 Alist 实例在 Android 17 真机验证播放与续播（2026-12-26）；SMB 与其他 WebDAV 服务端（Nextcloud、群晖等）仍需真机联调。
+- Android 上 HEVC / VP9 / AV1 一律软件解码（见「视频 P0 验证」）；10-bit HEVC 1080p 实测可正常播放，4K / 高码率 HEVC 10-bit 的软解流畅度待确认。
+- 诊断面板的「用软件解码重开」只对当前播放会话生效，不持久化。
 - `sqlite3_flutter_libs` 经 drift_flutter 传递依赖，已被标记 EOL；drift 使用 sqlite3 native assets。
 
 ## 下一步

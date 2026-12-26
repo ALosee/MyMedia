@@ -4,7 +4,15 @@
 **结论**：可行，而且推荐。先把「OpenList 音乐播放 + 曲库 + 精美 UI + 四端」做成一个完整的垂直切片，再回到视频和各家网盘直连。  
 **范围**：只接 OpenList（百度/联通通过 OpenList 的驱动间接受支持，不做 App 内直连）；不做视频。
 
-> **实施状态（2026-11-17）**：M0 骨架已创建于 `apps/mymedia`，包含四端 Flutter 工程、演示曲库、OpenList 适配器、just_audio 播放、drift 曲库、Now Playing / 歌词 / 队列 UI。运行方式与当前限制见 `apps/mymedia/README.md`。  
+> **实施现状（2026-12-26 更新）**：本文是 2026-11-17 的规划稿，实际实现已超出“只接 OpenList、不做视频”的初始范围；功能与验证状态以 [apps/mymedia/README.md](../apps/mymedia/README.md) 为准。主要差异：
+>
+> - **媒体源**：标准 WebDAV、SMB / CIFS、本地目录 + 演示源；OpenList 通过其标准 WebDAV 入口接入，旧 OpenList 适配器已弃用（数据库 v5 迁移会移除旧 OpenList 源）。
+> - **媒体会话**：直接使用 audio_service（Android / macOS），不是 `just_audio_background`；Windows / Linux 未接系统媒体会话。
+> - **视频**：已实现（media_kit / libmpv），见 apps/mymedia/README.md。
+> - **测试**：当前 `flutter test` 131 个测试通过（2026-12-26）。
+> - 以下 2026-11-17 的实施状态保留为历史记录。
+
+> **实施状态（2026-11-17，历史记录）**：M0 骨架已创建于 `apps/mymedia`，包含四端 Flutter 工程、演示曲库、OpenList 适配器、just_audio 播放、drift 曲库、Now Playing / 歌词 / 队列 UI。运行方式与当前限制见 `apps/mymedia/README.md`。  
 > M0 实际使用 `just_audio_background`（audio_service 的简化封装）覆盖 Android/macOS 后台会话；Linux MPRIS 与 Windows SMTC 放到 M1，再评估是否直接接入 `audio_service`。  
 > 已通过：`flutter analyze` 0 issues、38 个测试、macOS Keychain 集成测试、macOS debug 构建/启动、Android debug 与 release split 构建（单 ABI 20.9–24.3MB）。
 >

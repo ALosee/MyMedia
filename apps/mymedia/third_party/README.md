@@ -9,6 +9,15 @@ Reason: the libmpv builds those packages ship have FFmpeg compiled without the
 `Could not find subtitle decoder for format 'hdmv_pgs_subtitle'`. The vendored
 copies point at libmpv builds that include the PGS decoder.
 
+Coverage per platform:
+
+| Platform | How the PGS-capable libmpv is provided |
+| --- | --- |
+| macOS / iOS | vendored `media_kit_libs_{macos,ios}_video` (below) |
+| Android | vendored `media_kit_libs_android_video` (below) |
+| Windows | not vendored; `../../windows/CMakeLists.txt` swaps in the official mpv build (below) |
+| Linux | not vendored; `media_kit_libs_linux` bundles no libmpv, so the system libmpv is used |
+
 ## macOS / iOS (`media_kit_libs_macos_video`, `media_kit_libs_ios_video` 1.1.4)
 
 1.1.4 pins `media-kit/libmpv-darwin-build` **v0.6.0**. Upstream `main` (commit
@@ -38,8 +47,33 @@ FFmpeg decoders (still `--disable-gpl --disable-nonfree`, like `default`), so
 1.1.7 one. Cost: `libmpv.so` grows by about 4 MB per ABI (arm64-v8a 12.4 MB ->
 16.1 MB; x86_64 13.1 MB -> 19.8 MB) in each split APK.
 
+## Windows (not vendored)
+
+`media_kit_libs_windows_video` 1.0.11 ships `mpv-dev-x86_64-20230924-git-652a1dd`
+(2023-09-24), which has no `pgssub` decoder either. Nothing is vendored for
+Windows; instead `../../windows/CMakeLists.txt` downloads the official mpv
+Windows build (`shinchiro/mpv-winbuild-cmake`, tag `20261210`, commit
+`afd386480c`, SHA-256 pinned) at configure time, extracts `libmpv-2.dll` and
+installs it into the bundle after `PLUGIN_BUNDLED_LIBRARIES`, so it replaces
+the copy the package brings along. The download is cached under
+`${CMAKE_BINARY_DIR}` and reused while the archive hash matches, so the first
+Windows build needs network access.
+
+## Linux (not vendored)
+
+`media_kit_libs_linux` 1.2.1 bundles **no** libmpv (`media_kit_libs_linux_bundled_libraries`
+is empty): it links against the system libmpv, which is why
+`.github/workflows/release.yml` installs `libmpv-dev mpv` from apt before
+building. PGS support on Linux therefore depends on the distribution's libmpv
+build; whether the runner image (`ubuntu-latest`) ships a `pgssub`-capable
+libmpv — and therefore whether PGS subtitles work in the released Linux
+tarball — is **待确认**. `media_kit_libs_linux` does bundle the
+mimalloc object file used for static allocation override.
+
 ## When to remove
 
 Drop the `dependency_overrides` and the corresponding directory once
 `media_kit_libs_*` releases with PGS-capable libmpv builds are published on
-pub.dev.
+pub.dev. The Windows download step in `../../windows/CMakeLists.txt` can be
+removed at the same time, as long as the libmpv shipped by
+`media_kit_libs_windows_video` includes the `pgssub` decoder.
