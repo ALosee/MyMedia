@@ -16,9 +16,19 @@ import 'add_to_playlist_panel.dart';
 
 /// One user-built playlist (「歌单」) at `/playlist/:id`.
 ///
-/// Top bar: name + count +「播放全部」and a menu with 重命名 / 删除歌单.
-/// Rows reuse [TrackTile]; long-press drags the whole row to reorder, a right
+/// Top bar: name + count (all rows, missing included) +「播放全部」and a menu
+/// with 重命名 / 删除歌单.
+/// Rows reuse [TrackTile]: long-press drags a playable row to reorder, a right
 /// swipe reveals「移除」. Removing shows a 5-second undo toast.
+///
+/// Missing tracks (the file vanished from its source) stay listed in the same
+/// greyed style as the 收藏 tab, sunk below the playable rows in a fixed tail:
+/// - they never take part in drag reorder (reordering only touches playable
+///   rows; the grey tail stays at the end);
+/// - tapping one only shows a toast, it does not play;
+/// -「播放全部」/ playing a row queues playable tracks only and tells the user
+///   how many missing tracks were skipped;
+/// - their row menu offers only「从歌单移除」(playlist reference only).
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
   const PlaylistDetailScreen({super.key, required this.playlistId});
 
@@ -52,18 +62,45 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     );
   }
 
-  void _reorder(List<Track> tracks, int oldIndex, int newIndex) {
-    final ids = [for (final track in tracks) track.id];
-    if (oldIndex < 0 ||
-        oldIndex >= ids.length ||
-        newIndex < 0 ||
-        newIndex >= ids.length ||
-        oldIndex == newIndex) {
-      return;
-    }
+  void _reorder(
+    List<Track> playable,
+    List<Track> missing,
+    int oldIndex,
+    int newIndex,
+  ) {
+    final ids = [for (final track in playable) track.id];
+    if (oldIndex < 0 || oldIndex >= ids.length || newIndex < 0) return;
+    // The grey missing section is fixed at the tail: a drag that lands inside
+    // it settles at the last playable slot instead of mixing the two zones.
+    final target = newIndex >= ids.length ? ids.length - 1 : newIndex;
+    if (target == oldIndex) return;
     final moved = ids.removeAt(oldIndex);
-    ids.insert(newIndex, moved);
-    ref.read(playlistStoreProvider).reorder(widget.playlistId, ids);
+    ids.insert(target, moved);
+    // Persist playable order first and keep the missing tail after it.
+    final ordered = <String>[...ids, for (final track in missing) track.id];
+    ref.read(playlistStoreProvider).reorder(widget.playlistId, ordered);
+  }
+
+  void _notifySkipped(int missingCount) {
+    if (missingCount == 0) return;
+    context.showToast(
+      '已跳过 $missingCount 首源中已不存在的歌',
+      duration: const Duration(seconds: 2),
+    );
+  }
+
+  void _playAll(List<Track> playable, int missingCount) {
+    if (playable.isEmpty) return;
+    ref.read(playerControllerProvider.notifier).playQueue(playable, 0);
+    _notifySkipped(missingCount);
+  }
+
+  void _playTrack(List<Track> playable, int index, int missingCount) {
+    if (index < 0 || index >= playable.length) return;
+    ref
+        .read(playerControllerProvider.notifier)
+        .playTrack(playable[index], queue: playable);
+    _notifySkipped(missingCount);
   }
 
   Future<void> _rename(Playlist playlist) async {
@@ -78,8 +115,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             child: const Text('取消'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
             child: const Text('保存'),
           ),
         ],
@@ -133,9 +169,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       }
     }
     final tracks = ref.watch(playlistTracksProvider(widget.playlistId));
+    final playable = <Track>[];
+    final missing = <Track>[];
+    for (final track in tracks) {
+      (track.missing ? missing : playable).add(track);
+    }
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
     final player = ref.watch(playerControllerProvider);
-    final controller = ref.read(playerControllerProvider.notifier);
     final overlayInset = AppOverlayInset.of(context);
     final width = MediaQuery.sizeOf(context).width;
 
@@ -151,9 +191,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               onBack: _back,
               actions: [
                 if (playlist != null) ...[
-                  if (tracks.isNotEmpty)
+                  if (playable.isNotEmpty)
                     FilledButton.icon(
-                      onPressed: () => controller.playQueue(tracks, 0),
+                      onPressed: () => _playAll(playable, missing.length),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, 36),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -197,12 +237,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                     ),
                     child: _buildBody(
                       loading:
-                          playlistsAsync.isLoading && playlistsAsync.value == null,
+                          playlistsAsync.isLoading &&
+                          playlistsAsync.value == null,
                       playlist: playlist,
-                      tracks: tracks,
+                      playable: playable,
+                      missing: missing,
                       favorites: favorites,
                       player: player,
-                      controller: controller,
                       overlayInset: overlayInset,
                     ),
                   ),
@@ -218,10 +259,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   Widget _buildBody({
     required bool loading,
     required Playlist? playlist,
-    required List<Track> tracks,
+    required List<Track> playable,
+    required List<Track> missing,
     required Set<String> favorites,
     required PlayerViewState player,
-    required PlayerController controller,
     required double overlayInset,
   }) {
     if (loading) {
@@ -242,7 +283,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         onAction: () => context.go('/library'),
       );
     }
-    if (tracks.isEmpty) {
+    final ordered = <Track>[...playable, ...missing];
+    if (ordered.isEmpty) {
       return EmptyState(
         icon: Icons.queue_music_rounded,
         title: '歌单里还没有歌',
@@ -255,83 +297,94 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       padding: EdgeInsets.only(top: 4, bottom: 28 + overlayInset),
-      itemCount: tracks.length,
+      itemCount: ordered.length,
       onReorderItem: (oldIndex, newIndex) =>
-          _reorder(tracks, oldIndex, newIndex),
+          _reorder(playable, missing, oldIndex, newIndex),
       itemBuilder: (context, index) {
-        final track = tracks[index];
+        final track = ordered[index];
+        final row = Dismissible(
+          key: ValueKey('playlist-dismiss-${track.id}'),
+          direction: DismissDirection.startToEnd,
+          background: Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              color: colors.danger.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: colors.danger,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '移除',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.danger,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          confirmDismiss: (_) async {
+            await _remove(track);
+            return false;
+          },
+          child: TrackTile(
+            track: track,
+            isCurrent: !track.missing && player.currentTrack?.id == track.id,
+            isPlaying: player.isPlaying,
+            isFavorite: favorites.contains(track.id),
+            onTap: track.missing
+                ? null
+                : () => _playTrack(playable, index, missing.length),
+            // A missing row keeps only「从歌单移除」; favouriting is not
+            // offered there (the 收藏 tab owns un-favouriting a missing track).
+            onFavorite: track.missing
+                ? null
+                : () {
+                    ref.read(libraryServiceProvider).toggleFavorite(track.id);
+                  },
+            onPlayNext: () {
+              ref.read(playerControllerProvider.notifier).playNext(track);
+              context.showToast(
+                '已设为下一首播放',
+                duration: const Duration(seconds: 2),
+              );
+            },
+            onAddToQueue: () {
+              ref.read(playerControllerProvider.notifier).addToQueue(track);
+              context.showToast('已加入队列', duration: const Duration(seconds: 2));
+            },
+            onAddToPlaylist: () async {
+              final added = await showAddToPlaylistPanel(context, track);
+              if (added != null && context.mounted) {
+                context.showToast(
+                  '已添加到「$added」',
+                  duration: const Duration(seconds: 2),
+                );
+              }
+            },
+            onRemoveFromPlaylist: () => _remove(track),
+          ),
+        );
+        if (track.missing) {
+          // Grey rows sit in the fixed tail and are not drag handles.
+          return KeyedSubtree(
+            key: ValueKey('playlist-item-${track.id}'),
+            child: row,
+          );
+        }
         return ReorderableDelayedDragStartListener(
           key: ValueKey('playlist-item-${track.id}'),
           index: index,
-          child: Dismissible(
-            key: ValueKey('playlist-dismiss-${track.id}'),
-            direction: DismissDirection.startToEnd,
-            background: Container(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                color: colors.danger.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.delete_outline_rounded,
-                    size: 18,
-                    color: colors.danger,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '移除',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.danger,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            confirmDismiss: (_) async {
-              await _remove(track);
-              return false;
-            },
-            child: TrackTile(
-              track: track,
-              isCurrent: player.currentTrack?.id == track.id,
-              isPlaying: player.isPlaying,
-              isFavorite: favorites.contains(track.id),
-              onTap: () => controller.playTrack(track, queue: tracks),
-              onFavorite: () {
-                ref.read(libraryServiceProvider).toggleFavorite(track.id);
-              },
-              onPlayNext: () {
-                controller.playNext(track);
-                context.showToast(
-                  '已设为下一首播放',
-                  duration: const Duration(seconds: 2),
-                );
-              },
-              onAddToQueue: () {
-                controller.addToQueue(track);
-                context.showToast(
-                  '已加入队列',
-                  duration: const Duration(seconds: 2),
-                );
-              },
-              onAddToPlaylist: () async {
-                final added = await showAddToPlaylistPanel(context, track);
-                if (added != null && context.mounted) {
-                  context.showToast(
-                    '已添加到「$added」',
-                    duration: const Duration(seconds: 2),
-                  );
-                }
-              },
-              onRemoveFromPlaylist: () => _remove(track),
-            ),
-          ),
+          child: row,
         );
       },
     );

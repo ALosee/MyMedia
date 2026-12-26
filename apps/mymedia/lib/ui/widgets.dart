@@ -324,6 +324,12 @@ class TrackTile extends StatelessWidget {
                 label: removeLabel,
                 onTap: remove,
               ),
+            if (onRemoveFromPlaylist case final remove?)
+              SpringMenuItem(
+                icon: Icons.remove_circle_outline_rounded,
+                label: '从歌单移除',
+                onTap: remove,
+              ),
           ]
         : <SpringMenuItem>[
             if (onTap case final play?)
@@ -455,7 +461,7 @@ class TrackTile extends StatelessWidget {
                   formatDuration(track.duration),
                   style: TextStyle(fontSize: 11.5, color: colors.muted),
                 ),
-              if (onFavorite != null && !missing)
+              if (onFavorite != null)
                 IconButton(
                   tooltip: isFavorite ? '取消收藏' : '收藏',
                   onPressed: onFavorite,
@@ -601,11 +607,7 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                color: colors.muted,
-                size: compact ? 24 : 34,
-              ),
+              Icon(icon, color: colors.muted, size: compact ? 24 : 34),
               SizedBox(height: compact ? 8 : 12),
               Text(
                 title,
@@ -636,7 +638,10 @@ class EmptyState extends StatelessWidget {
               ],
               if (secondaryLabel != null && onSecondary != null) ...[
                 SizedBox(height: actionLabel != null ? 4 : 10),
-                TextButton(onPressed: onSecondary, child: Text(secondaryLabel!)),
+                TextButton(
+                  onPressed: onSecondary,
+                  child: Text(secondaryLabel!),
+                ),
               ],
             ],
           ),

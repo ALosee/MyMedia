@@ -84,7 +84,10 @@ class _AddToPlaylistPanelState extends ConsumerState<AddToPlaylistPanel> {
           _creating = !_creating;
           if (!_creating) _nameController.clear();
         }),
-        icon: Icon(_creating ? Icons.close_rounded : Icons.add_rounded, size: 18),
+        icon: Icon(
+          _creating ? Icons.close_rounded : Icons.add_rounded,
+          size: 18,
+        ),
         label: Text(_creating ? '取消' : '新建歌单'),
       ),
       onClose: () => Navigator.of(context, rootNavigator: true).pop(),
@@ -105,9 +108,9 @@ class _AddToPlaylistPanelState extends ConsumerState<AddToPlaylistPanel> {
                     itemBuilder: (context, index) {
                       final playlist = playlists[index];
                       final coverTracks = <Track>[
-                        for (final id in playlist.trackIds.take(4))
-                          if (byId[id] != null) byId[id]!,
-                      ];
+                        for (final id in playlist.trackIds)
+                          if (byId[id] != null && !byId[id]!.missing) byId[id]!,
+                      ].take(4).toList();
                       return _PlaylistChoiceRow(
                         playlist: playlist,
                         coverTracks: coverTracks,

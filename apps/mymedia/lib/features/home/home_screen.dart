@@ -59,9 +59,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final controller = ref.read(playerControllerProvider.notifier);
     final current = player.currentTrack;
     // Missing favourites live in the 收藏 tab only; they never show on 首页.
-    final playableTracks = tracks
-        .where((track) => !track.missing)
-        .toList();
+    final playableTracks = tracks.where((track) => !track.missing).toList();
     final startTrack =
         current ?? (playableTracks.isEmpty ? null : playableTracks.first);
     final previewTracks = playableTracks.take(5).toList();
@@ -307,11 +305,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     const SizedBox(width: 14),
                                 itemBuilder: (context, index) {
                                   final playlist = playlists[index];
+                                  // Four-cell cover: playable tracks only —
+                                  // a missing track never lends its art.
                                   final coverTracks = <Track>[
-                                    for (final id in playlist.trackIds.take(4))
-                                      if (trackById[id] != null)
+                                    for (final id in playlist.trackIds)
+                                      if (trackById[id] != null &&
+                                          !trackById[id]!.missing)
                                         trackById[id]!,
-                                  ];
+                                  ].take(4).toList();
                                   return _PlaylistShelfCard(
                                     playlist: playlist,
                                     coverTracks: coverTracks,
@@ -881,9 +882,8 @@ class _PlaylistShelfCard extends StatelessWidget {
                 playlist.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 2),
               Text(

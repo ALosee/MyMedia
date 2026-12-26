@@ -159,10 +159,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Track> _sortTracks(List<Track> input, TrackSort sort) {
     switch (sort) {
       case TrackSort.recent:
-        return _stableSort(
-          input,
-          (a, b) => _compareRecent(a.mtime, b.mtime),
-        );
+        return _stableSort(input, (a, b) => _compareRecent(a.mtime, b.mtime));
       case TrackSort.title:
         return _stableSort(
           input,
@@ -394,10 +391,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               ),
-              if (sortButton != null) ...[
-                const SizedBox(width: 8),
-                sortButton,
-              ],
+              if (sortButton != null) ...[const SizedBox(width: 8), sortButton],
             ],
           ),
           SizedBox(height: compact ? 10 : 12),
@@ -655,10 +649,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 const Divider(height: 1, indent: 66, endIndent: 8),
             itemBuilder: (context, index) {
               final playlist = visiblePlaylists[index];
+              // Four-cell cover: playable tracks only.
               final coverTracks = <Track>[
-                for (final id in playlist.trackIds.take(4))
-                  if (trackById[id] != null) trackById[id]!,
-              ];
+                for (final id in playlist.trackIds)
+                  if (trackById[id] != null && !trackById[id]!.missing)
+                    trackById[id]!,
+              ].take(4).toList();
               return _PlaylistRow(
                 playlist: playlist,
                 coverTracks: coverTracks,
@@ -692,9 +688,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: visibleTracks.isEmpty
                   ? EmptyState(
                       icon: Icons.search_off_rounded,
-                      title: keyword.isEmpty
-                          ? '没有匹配的曲目'
-                          : '没找到「$keyword」',
+                      title: keyword.isEmpty ? '没有匹配的曲目' : '没找到「$keyword」',
                       message: keyword.isEmpty
                           ? '换个筛选试试，或清空筛选'
                           : '换个关键词试试，或清空筛选',
@@ -806,11 +800,7 @@ class _PlaylistRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 17,
-                color: colors.muted,
-              ),
+              Icon(Icons.chevron_right_rounded, size: 17, color: colors.muted),
             ],
           ),
         ),

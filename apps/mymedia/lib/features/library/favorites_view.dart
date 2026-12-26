@@ -54,22 +54,41 @@ class FavoritesView extends ConsumerWidget {
             track: track,
             isCurrent: !track.missing && player.currentTrack?.id == track.id,
             isPlaying: player.isPlaying,
-            isFavorite: !track.missing,
+            // Every row here is a favourite, missing ones included: ♡ stays
+            // filled. Tapping it on a missing row un-favourites it, and since
+            // the track is kept only because of the favourite, that equals
+            // removing it from the library.
+            isFavorite: true,
             onTap: () => controller.playTrack(track, queue: playable),
-            onFavorite: () {
-              ref.read(libraryServiceProvider).toggleFavorite(track.id);
-            },
-            onPlayNext: () {
-              controller.playNext(track);
-              context.showToast(
-                '已设为下一首播放',
-                duration: const Duration(seconds: 2),
-              );
-            },
-            onAddToQueue: () {
-              controller.addToQueue(track);
-              context.showToast('已加入队列', duration: const Duration(seconds: 2));
-            },
+            onFavorite: track.missing
+                ? () {
+                    ref.read(libraryServiceProvider).removeTrack(track.id);
+                    context.showToast(
+                      '已移除',
+                      duration: const Duration(seconds: 2),
+                    );
+                  }
+                : () {
+                    ref.read(libraryServiceProvider).toggleFavorite(track.id);
+                  },
+            onPlayNext: track.missing
+                ? null
+                : () {
+                    controller.playNext(track);
+                    context.showToast(
+                      '已设为下一首播放',
+                      duration: const Duration(seconds: 2),
+                    );
+                  },
+            onAddToQueue: track.missing
+                ? null
+                : () {
+                    controller.addToQueue(track);
+                    context.showToast(
+                      '已加入队列',
+                      duration: const Duration(seconds: 2),
+                    );
+                  },
             onRemoveFromLibrary: () {
               ref.read(libraryServiceProvider).removeTrack(track.id);
               context.showToast('已移除', duration: const Duration(seconds: 2));
