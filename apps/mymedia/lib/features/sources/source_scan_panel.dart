@@ -13,6 +13,7 @@ import '../../ui/adaptive_panel.dart';
 import '../../ui/form_buttons.dart';
 import '../../ui/toast.dart';
 import '../../ui/theme.dart';
+import 'scan_summary.dart';
 
 enum SourceScanMode { all, audio, video }
 
@@ -271,16 +272,13 @@ Future<void> runSourceScan({
     switch (mode) {
       case SourceScanMode.all:
         title = '扫描完成';
-        summary =
-            '音频 ${audio!.tracks} 首 · 视频 ${video!.videos} 个 · ${_scrapeSummary(scrape)}${_removedSummary(audio.removed + video.removed)}';
+        summary = ScanSummary.all(audio!, video!, scrape);
       case SourceScanMode.audio:
         title = '扫描完成';
-        summary =
-            '${audio!.tracks} 首 · ${audio.directories} 个目录${_removedSummary(audio.removed)}';
+        summary = ScanSummary.audio(audio!);
       case SourceScanMode.video:
         title = '视频扫描完成';
-        summary =
-            '${video!.videos} 个视频 · ${video.directories} 个目录 · ${_scrapeSummary(scrape)}${_removedSummary(video.removed)}';
+        summary = ScanSummary.video(video!, scrape);
     }
     final router = needsTmdb ? GoRouter.of(context) : null;
     context.showToast(
@@ -299,17 +297,4 @@ Future<void> runSourceScan({
       duration: const Duration(seconds: 5),
     );
   }
-}
-
-String _removedSummary(int removed) {
-  return removed > 0 ? ' · 已移除 $removed 条' : '';
-}
-
-String _scrapeSummary(VideoScrapeResult? scrape) {
-  return switch (scrape) {
-    null => 'TMDB 刮削失败',
-    VideoScrapeResult(configured: false) => '未配置 TMDB',
-    VideoScrapeResult(:final scraped, :final total) =>
-      'TMDB 刮削 $scraped/$total',
-  };
 }
