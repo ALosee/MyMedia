@@ -20,6 +20,9 @@ class LibraryService {
     void Function(ScanProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    // One timestamp for the whole walk: every row this scan writes carries it
+    // as `lastSeenAt`, and cleanup treats anything older as gone.
+    final scanStartedAt = DateTime.now();
     final source = await _sources.sourceFor(config.id);
     final root = config.rootPath.trim().isEmpty ? '/' : config.rootPath;
     final directories = <String>[root];
@@ -27,9 +30,13 @@ class LibraryService {
     var visitedDirectories = 0;
     var files = 0;
     var tracks = 0;
+    var completed = true;
 
     while (directories.isNotEmpty) {
-      if (isCancelled?.call() ?? false) break;
+      if (isCancelled?.call() ?? false) {
+        completed = false;
+        break;
+      }
       final path = directories.removeAt(0);
       visitedDirectories++;
 
@@ -69,7 +76,7 @@ class LibraryService {
             format: Value(extensionOf(entry.path).toUpperCase()),
             metadataState: const Value('pending'),
             mediaType: const Value('audio'),
-            lastSeenAt: Value(DateTime.now()),
+            lastSeenAt: Value(scanStartedAt),
           ),
         );
         tracks++;
@@ -94,7 +101,31 @@ class LibraryService {
       await _db.upsertTracks(pending);
     }
 
-    return ScanResult(tracks: tracks, directories: visitedDirectories);
+    // Stale cleanup is only safe after a full pass: a cancelled scan, an
+    // exception thrown by `source.list`, or a source that yielded nothing
+    // says nothing about what was deleted upstream.
+    final scanCompleted =
+        completed && !(isCancelled?.call() ?? false) && visitedDirectories > 0;
+    var removed = 0;
+    if (scanCompleted) {
+      // Remember when the last full scan started, even when it saw nothing: a
+      // 0-entry scan never deletes, so the manual "清理已消失条目" action
+      // needs this marker to know which rows that scan no longer saw.
+      await _db.recordScanMarker(
+        accountId: config.id,
+        media: ScanMedia.audio,
+        startedAt: scanStartedAt,
+      );
+      if (tracks > 0) {
+        removed = await _db.deleteStaleTracks(config.id, scanStartedAt);
+      }
+    }
+
+    return ScanResult(
+      tracks: tracks,
+      directories: visitedDirectories,
+      removed: removed,
+    );
   }
 
   Future<bool> enrichTrack(Track track) async {

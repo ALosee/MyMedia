@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/app_database.dart';
+import '../data/library_cleanup_service.dart';
 import '../data/library_service.dart';
 import '../data/lyrics_service.dart';
 import '../data/metadata_service.dart';
@@ -69,6 +70,22 @@ final libraryServiceProvider = Provider<LibraryService>((ref) {
 
 final lyricsServiceProvider = Provider<LyricsService>((ref) {
   return LyricsService(ref.watch(sourceServiceProvider));
+});
+
+final libraryCleanupServiceProvider = Provider<LibraryCleanupService>((ref) {
+  return LibraryCleanupService(ref.watch(databaseProvider));
+});
+
+/// How many indexed rows of a source its last completed scans no longer saw.
+/// Recomputed whenever the library changes, so the source card menu reflects
+/// scan cleanup and manual cleanup without any extra bookkeeping.
+final staleCountProvider = FutureProvider.family<StaleEntryCount, String>((
+  ref,
+  sourceId,
+) async {
+  ref.watch(tracksProvider);
+  ref.watch(videosProvider);
+  return ref.watch(libraryCleanupServiceProvider).countStale(sourceId);
 });
 
 /// Overridden in `main()` with the platform media session; the no-op default

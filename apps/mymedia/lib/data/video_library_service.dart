@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../core/filename_parser.dart';
 import '../core/video_parser.dart';
+import '../domain/scan.dart';
 import '../domain/source_config.dart';
 import '../domain/video.dart';
 import 'app_database.dart';
@@ -24,19 +25,23 @@ class VideoLibraryService {
     void Function(VideoScanProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    final scanStartedAt = DateTime.now();
     final source = await _sources.sourceFor(config.id);
     final root = config.videoRootPath.trim().isEmpty
         ? '/'
         : config.videoRootPath.trim();
-    final scanStartedAt = DateTime.now();
     final directories = <String>[root];
     final pending = <VideosCompanion>[];
     var visitedDirectories = 0;
     var files = 0;
     var videos = 0;
+    var completed = true;
 
     while (directories.isNotEmpty) {
-      if (isCancelled?.call() ?? false) break;
+      if (isCancelled?.call() ?? false) {
+        completed = false;
+        break;
+      }
       final path = directories.removeAt(0);
       visitedDirectories++;
 
@@ -100,10 +105,31 @@ class VideoLibraryService {
     if (pending.isNotEmpty) {
       await _db.upsertVideos(pending);
     }
-    if (!(isCancelled?.call() ?? false)) {
-      await _db.deleteStaleVideos(config.id, scanStartedAt);
+
+    // Stale cleanup is only safe after a full pass: a cancelled scan, an
+    // exception thrown by `source.list`, or a source that yielded nothing
+    // says nothing about what was deleted upstream.
+    final scanCompleted =
+        completed && !(isCancelled?.call() ?? false) && visitedDirectories > 0;
+    var removed = 0;
+    if (scanCompleted) {
+      // Remember when the last full scan started, even when it saw nothing: a
+      // 0-entry scan never deletes, so the manual "清理已消失条目" action
+      // needs this marker to know which rows that scan no longer saw.
+      await _db.recordScanMarker(
+        accountId: config.id,
+        media: ScanMedia.video,
+        startedAt: scanStartedAt,
+      );
+      if (videos > 0) {
+        removed = await _db.deleteStaleVideos(config.id, scanStartedAt);
+      }
     }
 
-    return VideoScanResult(videos: videos, directories: visitedDirectories);
+    return VideoScanResult(
+      videos: videos,
+      directories: visitedDirectories,
+      removed: removed,
+    );
   }
 }

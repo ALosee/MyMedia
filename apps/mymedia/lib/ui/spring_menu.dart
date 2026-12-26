@@ -44,12 +44,16 @@ class SpringMenuItem {
     required this.label,
     required this.onTap,
     this.dividerAfter = false,
+    this.enabled = true,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool dividerAfter;
+
+  /// A disabled row is dimmed and ignores taps; the menu stays open.
+  final bool enabled;
 }
 
 /// The overflow button and its menu, following the way FlClash's popup feels:
@@ -603,19 +607,27 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
 
   Widget _buildRow(BuildContext context, int index, AppColors colors) {
     final item = widget.items[index];
-    final pressed = _pressedIndex == index;
-    final hovered = _hoverIndex == index;
+    final enabled = item.enabled;
+    final pressed = enabled && _pressedIndex == index;
+    final hovered = enabled && _hoverIndex == index;
     final background = pressed
         ? colors.text.withValues(alpha: 0.12)
         : hovered
         ? colors.text.withValues(alpha: 0.06)
         : Colors.transparent;
+    final foreground = enabled
+        ? colors.text
+        : colors.muted.withValues(alpha: 0.45);
+    final iconColor = enabled
+        ? colors.muted
+        : colors.muted.withValues(alpha: 0.45);
     return Semantics(
       button: true,
+      enabled: enabled,
       label: item.label,
-      onTap: () => _select(index),
+      onTap: enabled ? () => _select(index) : null,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onEnter: (_) => setState(() => _hoverIndex = index),
         onExit: (_) => setState(() {
           if (_hoverIndex == index) _hoverIndex = null;
@@ -629,7 +641,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
           ),
           child: Row(
             children: [
-              Icon(item.icon, size: 20, color: colors.muted),
+              Icon(item.icon, size: 20, color: iconColor),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -639,7 +651,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
-                    color: colors.text,
+                    color: foreground,
                   ),
                 ),
               ),
@@ -721,7 +733,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
         ? _rowIndexAt(event.localPosition)
         : null;
     if (index != _pressedIndex) {
-      if (index != null) {
+      if (index != null && widget.items[index].enabled) {
         HapticFeedback.selectionClick();
       }
       setState(() => _pressedIndex = index);
@@ -739,7 +751,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
     final index = _isInsideCard(event.position)
         ? _rowIndexAt(event.localPosition)
         : null;
-    if (index != null) {
+    if (index != null && widget.items[index].enabled) {
       _select(index);
     } else {
       setState(() => _pressedIndex = null);
@@ -758,7 +770,7 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
   }
 
   void _select(int index) {
-    if (_closing) {
+    if (_closing || !widget.items[index].enabled) {
       return;
     }
     final action = widget.items[index].onTap;

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
+import '../../data/library_cleanup_service.dart';
 import '../../domain/media.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
@@ -132,16 +133,20 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
       for (var index = 0; index < items.length; index++) {
         if (index > 0) children.add(const SizedBox(height: 12));
         final source = items[index];
+        final staleCount =
+            ref.watch(staleCountProvider(source.id)).value?.total ?? 0;
         children.add(
           _SourceCard(
             key: ValueKey('source-card-${source.id}'),
             source: source,
             trackCount: trackCounts[source.id] ?? 0,
             videoCount: videoCounts[source.id] ?? 0,
+            staleCount: staleCount,
             onScanAll: () => _runScan(source, SourceScanMode.all),
             onScan: () => _runScan(source, SourceScanMode.audio),
             onScanVideo: () => _runScan(source, SourceScanMode.video),
             onVideoP0: () => context.push('/video-p0?source=${source.id}'),
+            onCleanupStale: () => _cleanupStale(source),
             onEdit: () => _showEditor(source: source),
             onRemove: () => _remove(source),
           ),
@@ -167,13 +172,80 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
     context.showToast(source == null ? '媒体源已添加' : '已保存 ${source.label}');
   }
 
-  Future<void> _runScan(SourceConfig source, SourceScanMode mode) {
-    return runSourceScan(
+  Future<void> _runScan(SourceConfig source, SourceScanMode mode) async {
+    await runSourceScan(
       context: context,
       ref: ref,
       source: source,
       mode: mode,
     );
+    // A scan that saw nothing leaves the rows in place but moves the scan
+    // marker, so "已消失" counts change without any track/video row changing.
+    if (mounted) ref.invalidate(staleCountProvider);
+  }
+
+  /// Manual fallback for a source that was legitimately emptied: the scan
+  /// itself never deletes on a 0-entry result, so the user confirms here.
+  Future<void> _cleanupStale(SourceConfig source) async {
+    final cleanup = ref.read(libraryCleanupServiceProvider);
+    final StaleEntryCount count;
+    try {
+      count = await cleanup.countStale(source.id);
+    } catch (error) {
+      if (!mounted) return;
+      context.showToast(
+        '读取已消失条目失败',
+        detail: error.toString().replaceFirst('Exception: ', ''),
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (count.total == 0) {
+      context.showToast('没有已消失的条目');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final colors = context.appColors;
+        return GlassDialog(
+          title: '清理已消失的条目',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: colors.danger),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text('清理 ${count.total} 条'),
+            ),
+          ],
+          child: Text(
+            '${source.label} 里有 ${count.total} 条记录在源中已经找不到了，'
+            '清掉后它们不会再出现在曲库和续播里。收藏会保留。',
+          ),
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final removed = await cleanup.cleanupStale(source.id);
+      if (!mounted) return;
+      ref.invalidate(staleCountProvider);
+      context.showToast(
+        '已清理 ${removed.total} 条',
+        detail: '已消失的条目已从索引中移除',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      context.showToast(
+        '清理失败',
+        detail: error.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 
   Future<void> _remove(SourceConfig source) async {
@@ -218,10 +290,12 @@ class _SourceCard extends StatelessWidget {
     required this.source,
     required this.trackCount,
     required this.videoCount,
+    required this.staleCount,
     required this.onScanAll,
     required this.onScan,
     required this.onScanVideo,
     required this.onVideoP0,
+    required this.onCleanupStale,
     required this.onEdit,
     required this.onRemove,
   });
@@ -229,10 +303,12 @@ class _SourceCard extends StatelessWidget {
   final SourceConfig source;
   final int trackCount;
   final int videoCount;
+  final int staleCount;
   final VoidCallback onScanAll;
   final VoidCallback onScan;
   final VoidCallback onScanVideo;
   final VoidCallback onVideoP0;
+  final VoidCallback onCleanupStale;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
 
@@ -317,6 +393,14 @@ class _SourceCard extends StatelessWidget {
                       icon: Icons.movie_outlined,
                       label: '浏览原始目录（P0）',
                       onTap: onVideoP0,
+                      dividerAfter: true,
+                    ),
+                  if (!isDemo)
+                    SpringMenuItem(
+                      icon: Icons.auto_delete_outlined,
+                      label: '清理已消失条目',
+                      onTap: onCleanupStale,
+                      enabled: staleCount > 0,
                       dividerAfter: true,
                     ),
                   if (!isDemo)

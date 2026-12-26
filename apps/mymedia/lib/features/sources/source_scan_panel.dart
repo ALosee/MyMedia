@@ -272,14 +272,15 @@ Future<void> runSourceScan({
       case SourceScanMode.all:
         title = '扫描完成';
         summary =
-            '音频 ${audio!.tracks} 首 · 视频 ${video!.videos} 个 · ${_scrapeSummary(scrape)}';
+            '音频 ${audio!.tracks} 首 · 视频 ${video!.videos} 个 · ${_scrapeSummary(scrape)}${_removedSummary(audio.removed + video.removed)}';
       case SourceScanMode.audio:
         title = '扫描完成';
-        summary = '${audio!.tracks} 首 · ${audio.directories} 个目录';
+        summary =
+            '${audio!.tracks} 首 · ${audio.directories} 个目录${_removedSummary(audio.removed)}';
       case SourceScanMode.video:
         title = '视频扫描完成';
         summary =
-            '${video!.videos} 个视频 · ${video.directories} 个目录 · ${_scrapeSummary(scrape)}';
+            '${video!.videos} 个视频 · ${video.directories} 个目录 · ${_scrapeSummary(scrape)}${_removedSummary(video.removed)}';
     }
     final router = needsTmdb ? GoRouter.of(context) : null;
     context.showToast(
@@ -300,6 +301,10 @@ Future<void> runSourceScan({
   }
 }
 
+String _removedSummary(int removed) {
+  return removed > 0 ? ' · 已移除 $removed 条' : '';
+}
+
 String _scrapeSummary(VideoScrapeResult? scrape) {
   return switch (scrape) {
     null => 'TMDB 刮削失败',
@@ -308,4 +313,3 @@ String _scrapeSummary(VideoScrapeResult? scrape) {
       'TMDB 刮削 $scraped/$total',
   };
 }
-

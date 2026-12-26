@@ -1,3 +1,7 @@
+/// Which scanner a source's last completed scan marker belongs to. Audio and
+/// video roots are scanned independently, so each keeps its own marker.
+enum ScanMedia { audio, video }
+
 class ScanProgress {
   const ScanProgress({
     this.directories = 0,
@@ -27,8 +31,16 @@ class ScanProgress {
 }
 
 class ScanResult {
-  const ScanResult({required this.tracks, required this.directories});
+  const ScanResult({
+    required this.tracks,
+    required this.directories,
+    this.removed = 0,
+  });
 
   final int tracks;
   final int directories;
+
+  /// Tracks deleted because the scan no longer saw them (only set when the
+  /// scan completed in full and saw at least one track).
+  final int removed;
 }
