@@ -17,6 +17,9 @@ IconData appErrorIcon(AppErrorKind kind) {
     AppErrorKind.badFile => Icons.insert_drive_file_outlined,
     AppErrorKind.tmdbNoResult => Icons.movie_filter_outlined,
     AppErrorKind.tmdbNoKey => Icons.key_off_rounded,
+    AppErrorKind.playbackTrack => Icons.music_off_rounded,
+    AppErrorKind.playbackVideo => Icons.videocam_off_rounded,
+    AppErrorKind.playbackNetwork => Icons.wifi_off_rounded,
     AppErrorKind.unknown => Icons.error_outline_rounded,
   };
 }
@@ -127,10 +130,7 @@ class _AppErrorViewState extends State<AppErrorView> {
               ),
               if (action != null) ...[
                 SizedBox(height: widget.compact ? 12 : 16),
-                FilledButton(
-                  onPressed: action,
-                  child: Text(copy.actionLabel),
-                ),
+                FilledButton(onPressed: action, child: Text(copy.actionLabel)),
               ],
               if (widget.secondaryLabel != null &&
                   widget.onSecondaryAction != null) ...[
@@ -188,8 +188,8 @@ class _AppErrorViewState extends State<AppErrorView> {
       AppErrorAction.continueScan ||
       AppErrorAction.rescrape => widget.onRetry,
       AppErrorAction.skip => widget.onSkip ?? widget.onRetry,
-      AppErrorAction.editSource ||
-      AppErrorAction.reselectSource => () => openSourceEditor(context, widget.sourceId),
+      AppErrorAction.editSource || AppErrorAction.reselectSource =>
+        () => openSourceEditor(context, widget.sourceId),
       AppErrorAction.openSettings => () => context.go('/settings'),
     };
   }

@@ -185,6 +185,31 @@ void main() {
         expect(fav.missing, isFalse);
       },
     );
+
+    test(
+      'removing a missing favourite deletes the track, its favourite mark and '
+      'playlist references, keeping the empty playlist',
+      () async {
+        final source = _FakeSource({
+          '/': [_audio('/seen.flac')],
+        });
+        await _service(db, source).scan(_config);
+        expect(
+          (await db.getTracks()).firstWhere((row) => row.id == _favId).missing,
+          isTrue,
+        );
+
+        await _service(db, source).removeTrack(_favId);
+
+        expect(
+          (await db.getTracks()).any((row) => row.id == _favId),
+          isFalse,
+        );
+        expect(await db.isFavorite(_favId), isFalse);
+        expect(await db.select(db.playlistItems).get(), isEmpty);
+        expect((await db.select(db.playlists).get()).single.id, 'pl-1');
+      },
+    );
   });
 
   test('migrates v5 tracks with missing defaulting to false', () async {

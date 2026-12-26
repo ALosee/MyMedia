@@ -21,6 +21,9 @@ enum AppErrorKind {
   badFile,
   tmdbNoResult,
   tmdbNoKey,
+  playbackTrack,
+  playbackVideo,
+  playbackNetwork,
   unknown,
 }
 
@@ -123,6 +126,27 @@ const Map<AppErrorKind, AppErrorCopy> appErrorCopies = {
     actionLabel: '去设置',
     action: AppErrorAction.openSettings,
   ),
+  AppErrorKind.playbackTrack: AppErrorCopy(
+    kind: AppErrorKind.playbackTrack,
+    title: '这首歌播不了',
+    message: '文件可能已不在源里，或者网络断了',
+    actionLabel: '重试',
+    action: AppErrorAction.retry,
+  ),
+  AppErrorKind.playbackVideo: AppErrorCopy(
+    kind: AppErrorKind.playbackVideo,
+    title: '这部片播不了',
+    message: '文件可能已不在源里，或者网络断了',
+    actionLabel: '重试',
+    action: AppErrorAction.retry,
+  ),
+  AppErrorKind.playbackNetwork: AppErrorCopy(
+    kind: AppErrorKind.playbackNetwork,
+    title: '网络断了',
+    message: '检查网络后继续播放',
+    actionLabel: '重试',
+    action: AppErrorAction.retry,
+  ),
   AppErrorKind.unknown: AppErrorCopy(
     kind: AppErrorKind.unknown,
     title: '出了点问题',
@@ -173,6 +197,29 @@ AppErrorInfo describeAppError(
   );
 }
 
+/// Maps a playback failure to its own fixed sentence triple (UI spec §2.2).
+///
+/// Playback has three rows of its own: a network-class failure is「网络断了」,
+/// anything else is the track or video specific「播不了」copy. The context
+/// picks the row, so the video player passes [video]: true.
+AppErrorInfo describePlaybackError(
+  Object? error, {
+  required bool video,
+  String? detail,
+  String? sourceId,
+}) {
+  final classified = classifyAppError(error);
+  final kind = classified == AppErrorKind.timeout
+      ? AppErrorKind.playbackNetwork
+      : (video ? AppErrorKind.playbackVideo : AppErrorKind.playbackTrack);
+  final raw = detail ?? _rawDetail(error);
+  return AppErrorInfo(
+    copy: appErrorCopy(kind),
+    detail: raw == null || raw.trim().isEmpty ? null : raw.trim(),
+    sourceId: sourceId,
+  );
+}
+
 /// Classifies [error] into one of [AppErrorKind]. Never throws.
 AppErrorKind classifyAppError(Object? error) {
   if (error is SourceAuthException) return AppErrorKind.auth;
@@ -187,8 +234,7 @@ AppErrorKind classifyAppError(Object? error) {
       TmdbErrorKind.noKey ||
       TmdbErrorKind.unauthorized => AppErrorKind.tmdbNoKey,
       TmdbErrorKind.network => AppErrorKind.timeout,
-      TmdbErrorKind.rateLimited ||
-      TmdbErrorKind.server => AppErrorKind.unknown,
+      TmdbErrorKind.rateLimited || TmdbErrorKind.server => AppErrorKind.unknown,
     };
   }
   if (error is TimeoutException) return AppErrorKind.timeout;
@@ -243,15 +289,7 @@ AppErrorKind _classifyMessage(String message) {
   ])) {
     return AppErrorKind.auth;
   }
-  if (has(const [
-    '找不到',
-    '不存在',
-    'not found',
-    '404',
-    '共享名',
-    '地址格式不正确',
-    '地址为空',
-  ])) {
+  if (has(const ['找不到', '不存在', 'not found', '404', '共享名', '地址格式不正确', '地址为空'])) {
     return AppErrorKind.notFound;
   }
   if (has(const ['损坏', '无法读取', '格式不支持', 'corrupt', 'unsupported'])) {

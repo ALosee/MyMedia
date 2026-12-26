@@ -27,6 +27,18 @@ extension VideoSortLabel on VideoSort {
   };
 }
 
+/// In-memory video sort choice, kept across page navigation for the session.
+class VideoSortController extends Notifier<VideoSort> {
+  @override
+  VideoSort build() => VideoSort.recent;
+
+  void setSort(VideoSort value) => state = value;
+}
+
+final videoSortProvider = NotifierProvider<VideoSortController, VideoSort>(
+  VideoSortController.new,
+);
+
 /// Folder-free video library: indexed movies and TV shows, mirroring the
 /// track/album structure of the music library.
 class VideoLibraryScreen extends ConsumerStatefulWidget {
@@ -40,7 +52,6 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
   final TextEditingController _searchController = TextEditingController();
   int _tab = 0;
   String _query = '';
-  VideoSort _sort = VideoSort.recent;
 
   @override
   void dispose() {
@@ -64,9 +75,9 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     return latest;
   }
 
-  List<VideoItem> _sortMovies(List<VideoItem> input) {
+  List<VideoItem> _sortMovies(List<VideoItem> input, VideoSort sort) {
     final list = [...input];
-    if (_sort == VideoSort.title) {
+    if (sort == VideoSort.title) {
       list.sort(
         (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
       );
@@ -74,9 +85,9 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     return list;
   }
 
-  List<VideoShow> _sortShows(List<VideoShow> input) {
+  List<VideoShow> _sortShows(List<VideoShow> input, VideoSort sort) {
     final list = [...input];
-    switch (_sort) {
+    switch (sort) {
       case VideoSort.title:
         list.sort(
           (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -115,6 +126,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
     };
     final compact = MediaQuery.sizeOf(context).width < 620;
     final overlayInset = AppOverlayInset.of(context);
+    final sort = ref.watch(videoSortProvider);
     final query = _query.trim().toLowerCase();
 
     final visibleMovies = _sortMovies(
@@ -127,6 +139,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
                     .contains(query),
           )
           .toList(),
+      sort,
     );
     final visibleShows = _sortShows(
       shows
@@ -135,6 +148,7 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
                 query.isEmpty || show.title.toLowerCase().contains(query),
           )
           .toList(),
+      sort,
     );
     final hasVideos = (videosAsync.value?.isNotEmpty ?? false);
     final keyword = _query.trim();
@@ -187,15 +201,17 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
               if (hasVideos) ...[
                 const SizedBox(width: 8),
                 SortMenuButton<VideoSort>(
-                  value: _sort,
+                  value: sort,
                   options: [
-                    for (final sort in const [
+                    for (final option in const [
                       VideoSort.title,
                       VideoSort.recent,
                     ])
-                      SortOption(value: sort, label: sort.label),
+                      SortOption(value: option, label: option.label),
                   ],
-                  onChanged: (value) => setState(() => _sort = value),
+                  onChanged: ref
+                      .read(videoSortProvider.notifier)
+                      .setSort,
                 ),
               ],
             ],

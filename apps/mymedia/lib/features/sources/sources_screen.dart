@@ -219,12 +219,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
   }
 
   Future<void> _runScan(SourceConfig source, SourceScanMode mode) async {
-    await runSourceScan(
-      context: context,
-      ref: ref,
-      source: source,
-      mode: mode,
-    );
+    await runSourceScan(context: context, ref: ref, source: source, mode: mode);
     // A scan that saw nothing leaves the rows in place but moves the scan
     // marker, so "已消失" counts change without any track/video row changing.
     if (mounted) ref.invalidate(staleCountProvider);
@@ -239,10 +234,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
       count = await cleanup.countStale(source.id);
     } catch (error) {
       if (!mounted) return;
-      context.showToast(
-        '读取已消失条目失败',
-        detail: error.toString().replaceFirst('Exception: ', ''),
-      );
+      context.showErrorToast(error, onRetry: () => _cleanupStale(source));
       return;
     }
     if (!mounted) return;
@@ -281,16 +273,10 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
       final removed = await cleanup.cleanupStale(source.id);
       if (!mounted) return;
       ref.invalidate(staleCountProvider);
-      context.showToast(
-        '已清理 ${removed.total} 条',
-        detail: '已消失的条目已从索引中移除',
-      );
+      context.showToast('已清理 ${removed.total} 条', detail: '已消失的条目已从索引中移除');
     } catch (error) {
       if (!mounted) return;
-      context.showToast(
-        '清理失败',
-        detail: error.toString().replaceFirst('Exception: ', ''),
-      );
+      context.showErrorToast(error, onRetry: () => _cleanupStale(source));
     }
   }
 

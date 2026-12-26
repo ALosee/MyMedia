@@ -309,12 +309,8 @@ Future<void> runSourceScan({
       // A scan that fails in an unrecognised way still interrupted the scan.
       fallback: AppErrorKind.interrupted,
       sourceId: source.id,
-      onRetry: () => runSourceScan(
-        context: context,
-        ref: ref,
-        source: source,
-        mode: mode,
-      ),
+      onRetry: () =>
+          runSourceScan(context: context, ref: ref, source: source, mode: mode),
       duration: const Duration(seconds: 5),
     );
   }
@@ -382,9 +378,6 @@ Future<void> _confirmEmptyScan(
     );
   } catch (error) {
     if (!context.mounted) return;
-    context.showToast(
-      '清理失败',
-      detail: error.toString().replaceFirst('Exception: ', ''),
-    );
+    context.showErrorToast(error, sourceId: source.id);
   }
 }

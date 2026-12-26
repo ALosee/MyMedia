@@ -243,12 +243,16 @@ class _Sidebar extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 7),
-                    Text(
-                      '本地 · WebDAV · SMB',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: colors.muted,
+                    Flexible(
+                      child: Text(
+                        '本地 · WebDAV · SMB',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                          color: colors.muted,
+                        ),
                       ),
                     ),
                   ],

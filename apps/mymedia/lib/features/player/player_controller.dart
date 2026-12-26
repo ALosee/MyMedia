@@ -295,7 +295,7 @@ class PlayerController extends Notifier<PlayerViewState>
   /// One line in the fixed design wording ("标题 · 说明"); the raw error only
   /// goes to the log.
   String _friendlyError(Object error) {
-    final info = describeAppError(error);
+    final info = describePlaybackError(error, video: false);
     if (info.detail != null) {
       debugPrint('[MyMedia][playback:${info.kind.name}] ${info.detail}');
     }

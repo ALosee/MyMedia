@@ -48,6 +48,48 @@ extension ArtistSortLabel on ArtistSort {
   };
 }
 
+/// In-memory sort choices for the library tabs. Kept across tab switches and
+/// page navigation for the session (not persisted to disk).
+class LibrarySortState {
+  const LibrarySortState({
+    this.track = TrackSort.recent,
+    this.album = AlbumSort.recent,
+    this.artist = ArtistSort.name,
+  });
+
+  final TrackSort track;
+  final AlbumSort album;
+  final ArtistSort artist;
+
+  LibrarySortState copyWith({
+    TrackSort? track,
+    AlbumSort? album,
+    ArtistSort? artist,
+  }) {
+    return LibrarySortState(
+      track: track ?? this.track,
+      album: album ?? this.album,
+      artist: artist ?? this.artist,
+    );
+  }
+}
+
+class LibrarySortController extends Notifier<LibrarySortState> {
+  @override
+  LibrarySortState build() => const LibrarySortState();
+
+  void setTrack(TrackSort value) => state = state.copyWith(track: value);
+
+  void setAlbum(AlbumSort value) => state = state.copyWith(album: value);
+
+  void setArtist(ArtistSort value) => state = state.copyWith(artist: value);
+}
+
+final librarySortProvider =
+    NotifierProvider<LibrarySortController, LibrarySortState>(
+      LibrarySortController.new,
+    );
+
 int _compareText(String a, String b) =>
     a.toLowerCase().compareTo(b.toLowerCase());
 
@@ -92,9 +134,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   late int _tab = widget.initialTab.clamp(0, 4);
   String _query = '';
   String? _artistFilter;
-  TrackSort _trackSort = TrackSort.recent;
-  AlbumSort _albumSort = AlbumSort.recent;
-  ArtistSort _artistSort = ArtistSort.name;
 
   @override
   void dispose() {
@@ -117,8 +156,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  List<Track> _sortTracks(List<Track> input) {
-    switch (_trackSort) {
+  List<Track> _sortTracks(List<Track> input, TrackSort sort) {
+    switch (sort) {
       case TrackSort.recent:
         return _stableSort(
           input,
@@ -180,8 +219,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return newest;
   }
 
-  List<Album> _sortAlbums(List<Album> input) {
-    switch (_albumSort) {
+  List<Album> _sortAlbums(List<Album> input, AlbumSort sort) {
+    switch (sort) {
       case AlbumSort.recent:
         return _stableSort(
           input,
@@ -202,8 +241,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  List<Artist> _sortArtists(List<Artist> input) {
-    switch (_artistSort) {
+  List<Artist> _sortArtists(List<Artist> input, ArtistSort sort) {
+    switch (sort) {
       case ArtistSort.name:
         return _stableSort(input, (a, b) => _compareText(a.name, b.name));
       case ArtistSort.trackCount:
@@ -214,35 +253,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  Widget? _buildSortButton(bool libraryEmpty) {
+  Widget? _buildSortButton(bool libraryEmpty, LibrarySortState sortState) {
     if (libraryEmpty) return null;
+    final controller = ref.read(librarySortProvider.notifier);
     switch (_tab) {
       case 0:
         return SortMenuButton<TrackSort>(
-          value: _trackSort,
+          value: sortState.track,
           options: [
             for (final sort in TrackSort.values)
               SortOption(value: sort, label: sort.label),
           ],
-          onChanged: (value) => setState(() => _trackSort = value),
+          onChanged: controller.setTrack,
         );
       case 1:
         return SortMenuButton<AlbumSort>(
-          value: _albumSort,
+          value: sortState.album,
           options: [
             for (final sort in AlbumSort.values)
               SortOption(value: sort, label: sort.label),
           ],
-          onChanged: (value) => setState(() => _albumSort = value),
+          onChanged: controller.setAlbum,
         );
       case 2:
         return SortMenuButton<ArtistSort>(
-          value: _artistSort,
+          value: sortState.artist,
           options: [
             for (final sort in ArtistSort.values)
               SortOption(value: sort, label: sort.label),
           ],
-          onChanged: (value) => setState(() => _artistSort = value),
+          onChanged: controller.setArtist,
         );
       default:
         return null;
@@ -257,6 +297,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final artists = ref.watch(artistsProvider);
     final playlists = ref.watch(playlistsProvider).value ?? const <Playlist>[];
     final favorites = ref.watch(favoriteIdsProvider).value ?? const {};
+    final sortState = ref.watch(librarySortProvider);
     final player = ref.watch(playerControllerProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final compact = MediaQuery.sizeOf(context).width < 620;
@@ -279,7 +320,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           .where((track) => track.displayArtist == _artistFilter)
           .toList();
     }
-    visibleTracks = _sortTracks(visibleTracks);
+    visibleTracks = _sortTracks(visibleTracks, sortState.track);
 
     final visibleAlbums = _sortAlbums(
       albums
@@ -289,6 +330,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 '${album.name} ${album.artist}'.toLowerCase().contains(query),
           )
           .toList(),
+      sortState.album,
     );
     final visibleArtists = _sortArtists(
       artists
@@ -297,6 +339,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 query.isEmpty || artist.name.toLowerCase().contains(query),
           )
           .toList(),
+      sortState.artist,
     );
     final visiblePlaylists = playlists
         .where(
@@ -305,7 +348,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         )
         .toList();
     final libraryEmpty = tracks.isEmpty;
-    final sortButton = _buildSortButton(libraryEmpty);
+    final sortButton = _buildSortButton(libraryEmpty, sortState);
 
     return PageContainer(
       child: Column(

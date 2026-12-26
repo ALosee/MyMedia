@@ -1929,16 +1929,19 @@ class _ErrorCardState extends State<_ErrorCard> {
 
   @override
   Widget build(BuildContext context) {
-    final info = describeAppError(widget.error, sourceId: widget.sourceId);
+    final info = describePlaybackError(
+      widget.error,
+      video: true,
+      sourceId: widget.sourceId,
+    );
     final copy = info.copy;
     final onAction = switch (copy.action) {
       AppErrorAction.retry ||
       AppErrorAction.continueScan ||
       AppErrorAction.rescrape => widget.onRetry,
       AppErrorAction.skip => widget.onSkip,
-      AppErrorAction.editSource ||
-      AppErrorAction.reselectSource => () =>
-        openSourceEditor(context, widget.sourceId),
+      AppErrorAction.editSource || AppErrorAction.reselectSource =>
+        () => openSourceEditor(context, widget.sourceId),
       AppErrorAction.openSettings => () => context.go('/settings'),
     };
     final detail = info.detail;

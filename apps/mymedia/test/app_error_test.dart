@@ -13,15 +13,18 @@ void main() {
       AppErrorKind.auth: ('账号或密码不对', '去媒体源里更新这个源的登录信息', '去修改'),
       AppErrorKind.notFound: ('找不到这个地址', '确认 WebDAV 地址或共享名是否变了', '编辑媒体源'),
       AppErrorKind.localMissing: ('目录不见了', '可能是外接盘被拔掉，或文件夹被移动了', '重新选择'),
-      AppErrorKind.emptySource: (
-        '这个源里没有找到内容',
-        '确认目录路径指向的是要扫描的文件夹',
-        '编辑媒体源',
-      ),
+      AppErrorKind.emptySource: ('这个源里没有找到内容', '确认目录路径指向的是要扫描的文件夹', '编辑媒体源'),
       AppErrorKind.interrupted: ('扫描中断了', '已经扫到的内容都保留着，重新扫描不会丢', '继续扫描'),
       AppErrorKind.badFile: ('无法读取这个文件', '文件可能损坏或格式不支持', '跳过'),
       AppErrorKind.tmdbNoResult: ('没找到这部片的信息', '可以换一个关键词手动搜索', '重新刮削'),
-      AppErrorKind.tmdbNoKey: ('还没设置 TMDB Key', '在 设置 → 视频 里填一个 Key 才能刮削', '去设置'),
+      AppErrorKind.tmdbNoKey: (
+        '还没设置 TMDB Key',
+        '在 设置 → 视频 里填一个 Key 才能刮削',
+        '去设置',
+      ),
+      AppErrorKind.playbackTrack: ('这首歌播不了', '文件可能已不在源里，或者网络断了', '重试'),
+      AppErrorKind.playbackVideo: ('这部片播不了', '文件可能已不在源里，或者网络断了', '重试'),
+      AppErrorKind.playbackNetwork: ('网络断了', '检查网络后继续播放', '重试'),
       AppErrorKind.unknown: ('出了点问题', '先重试一次；还不行就把日志发给开发者', '重试'),
     };
 
@@ -75,9 +78,7 @@ void main() {
         AppErrorKind.auth,
       );
       expect(
-        classifyAppError(
-          SourceException('连接 WebDAV 超时，请检查地址和网络'),
-        ),
+        classifyAppError(SourceException('连接 WebDAV 超时，请检查地址和网络')),
         AppErrorKind.timeout,
       );
       expect(
@@ -151,6 +152,38 @@ void main() {
         fallback: AppErrorKind.interrupted,
       );
       expect(timeout.kind, AppErrorKind.timeout);
+    });
+
+    test('playback failures use the three playback rows', () {
+      // Network-class failures while playing are「网络断了」…
+      final offline = describePlaybackError(
+        const SocketException('Failed host lookup'),
+        video: false,
+      );
+      expect(offline.kind, AppErrorKind.playbackNetwork);
+      expect(offline.title, '网络断了');
+      expect(offline.message, '检查网络后继续播放');
+      expect(offline.action, AppErrorAction.retry);
+      expect(offline.detail, contains('Failed host lookup'));
+
+      // …anything else is the track or video specific「播不了」copy.
+      final track = describePlaybackError(
+        StateError('broken stream'),
+        video: false,
+      );
+      expect(track.kind, AppErrorKind.playbackTrack);
+      expect(track.title, '这首歌播不了');
+      expect(track.message, '文件可能已不在源里，或者网络断了');
+      expect(track.actionLabel, '重试');
+      expect(track.detail, contains('broken stream'));
+
+      final video = describePlaybackError(
+        StateError('broken stream'),
+        video: true,
+      );
+      expect(video.kind, AppErrorKind.playbackVideo);
+      expect(video.title, '这部片播不了');
+      expect(video.action, AppErrorAction.retry);
     });
 
     test('raw technical text stays in detail only', () {
