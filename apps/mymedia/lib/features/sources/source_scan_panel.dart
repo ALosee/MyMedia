@@ -6,10 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../../core/app_error.dart';
 import '../../domain/scan.dart';
 import '../../domain/source_config.dart';
 import '../../domain/video.dart';
 import '../../ui/adaptive_panel.dart';
+import '../../ui/error_view.dart';
 import '../../ui/form_buttons.dart';
 import '../../ui/toast.dart';
 import '../../ui/theme.dart';
@@ -292,9 +294,17 @@ Future<void> runSourceScan({
   } catch (error) {
     closePanel();
     if (!context.mounted) return;
-    context.showToast(
-      '扫描失败',
-      detail: error.toString().replaceFirst('Exception: ', ''),
+    context.showErrorToast(
+      error,
+      // A scan that fails in an unrecognised way still interrupted the scan.
+      fallback: AppErrorKind.interrupted,
+      sourceId: source.id,
+      onRetry: () => runSourceScan(
+        context: context,
+        ref: ref,
+        source: source,
+        mode: mode,
+      ),
       duration: const Duration(seconds: 5),
     );
   }

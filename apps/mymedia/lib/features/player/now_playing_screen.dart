@@ -393,7 +393,8 @@ class _MobilePlayer extends StatelessWidget {
               duration: state.duration,
               onSeek: controller.seek,
             ),
-            if (state.error != null) _ErrorLine(message: state.error!),
+            if (state.error != null)
+              _ErrorLine(message: state.error!, onRetry: controller.retry),
             SizedBox(height: scrolls ? 24 : 36),
             _TransportControls(
               state: state,
@@ -694,7 +695,8 @@ class _DesktopControlBar extends StatelessWidget {
           duration: state.duration,
           onSeek: controller.seek,
         ),
-        if (state.error != null) _ErrorLine(message: state.error!),
+        if (state.error != null)
+          _ErrorLine(message: state.error!, onRetry: controller.retry),
         const SizedBox(height: 2),
         SizedBox(
           height: 92,
@@ -1148,9 +1150,10 @@ class _PlayerIconButton extends StatelessWidget {
 }
 
 class _ErrorLine extends StatelessWidget {
-  const _ErrorLine({required this.message});
+  const _ErrorLine({required this.message, required this.onRetry});
 
   final String message;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -1161,13 +1164,27 @@ class _ErrorLine extends StatelessWidget {
         children: [
           Icon(Icons.error_outline_rounded, size: 14, color: colors.danger),
           const SizedBox(width: 6),
-          Flexible(
+          Expanded(
             child: Text(
               message,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11.5, color: colors.danger),
             ),
+          ),
+          const SizedBox(width: 6),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: const Text('重试'),
           ),
         ],
       ),

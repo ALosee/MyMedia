@@ -10,6 +10,7 @@ dependencies:
   audio_metadata_reader: ^1.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
+  charset: ^2.0.1
   collection: ^1.19.1
   crypto: ^3.0.8
   cupertino_icons: ^2.0.0

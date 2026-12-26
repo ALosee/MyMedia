@@ -2,6 +2,19 @@ import 'media.dart';
 
 enum VideoKind { movie, episode }
 
+/// Where a video's TMDB metadata stands: `local` (only the filename was
+/// parsed), `scraped` (matched) or `failed` (no match / request failed — the
+/// entry can be re-scraped or bound to another title by hand).
+enum VideoMetadataState { local, scraped, failed }
+
+VideoMetadataState videoMetadataStateFromName(String? value) {
+  return switch (value) {
+    'scraped' => VideoMetadataState.scraped,
+    'failed' => VideoMetadataState.failed,
+    _ => VideoMetadataState.local,
+  };
+}
+
 /// One indexed video file. The library is folder-free: the player and UI use
 /// this model, while the original path is kept only for resolving the stream.
 class VideoItem {
@@ -23,6 +36,7 @@ class VideoItem {
     this.posterPath,
     this.overview,
     this.tmdbId,
+    this.metadataState = VideoMetadataState.local,
   });
 
   final String id;
@@ -42,8 +56,13 @@ class VideoItem {
   final String? posterPath;
   final String? overview;
   final int? tmdbId;
+  final VideoMetadataState metadataState;
 
   bool get isEpisode => kind == VideoKind.episode;
+
+  /// True when TMDB matching failed and the entry needs a manual re-scrape
+  /// or a manual binding.
+  bool get needsRescrape => metadataState == VideoMetadataState.failed;
 
   String get displayTitle {
     if (!isEpisode) return title;
@@ -95,6 +114,25 @@ class VideoShow {
   final List<VideoItem> episodes;
   final int? year;
   final String? posterPath;
+
+  /// Combined metadata state of the show's episodes: failed as soon as any
+  /// episode failed, scraped only when every episode is scraped.
+  VideoMetadataState get metadataState {
+    if (episodes.isEmpty) return VideoMetadataState.local;
+    if (episodes.every(
+      (episode) => episode.metadataState == VideoMetadataState.scraped,
+    )) {
+      return VideoMetadataState.scraped;
+    }
+    if (episodes.any(
+      (episode) => episode.metadataState == VideoMetadataState.failed,
+    )) {
+      return VideoMetadataState.failed;
+    }
+    return VideoMetadataState.local;
+  }
+
+  bool get needsRescrape => metadataState == VideoMetadataState.failed;
 
   Set<int> get seasons => {
     for (final episode in episodes)

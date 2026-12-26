@@ -327,6 +327,32 @@ class AppDatabase extends _$AppDatabase {
     )..where((table) => table.accountId.equals(accountId))).get();
   }
 
+  Future<VideoRow?> getVideo(String id) {
+    return (select(
+      videos,
+    )..where((table) => table.id.equals(id))).getSingleOrNull();
+  }
+
+  Future<List<VideoRow>> getVideosByIds(Iterable<String> ids) {
+    final list = ids.toList();
+    if (list.isEmpty) return Future.value(const []);
+    return (select(
+      videos,
+    )..where((table) => table.id.isIn(list))).get();
+  }
+
+  /// Episodes of one show in one account, used when a show is re-scraped or
+  /// re-bound as a whole.
+  Future<List<VideoRow>> getShowEpisodes(String accountId, String showTitle) {
+    return (select(videos)..where(
+          (table) =>
+              table.accountId.equals(accountId) &
+              table.kind.equals('episode') &
+              table.showTitle.equals(showTitle),
+        ))
+        .get();
+  }
+
   Future<void> updateVideo(String id, VideosCompanion data) {
     return (update(videos)..where((table) => table.id.equals(id))).write(data);
   }
@@ -480,6 +506,7 @@ extension VideoRowMapper on VideoRow {
       posterPath: posterPath,
       overview: overview,
       tmdbId: tmdbId,
+      metadataState: video_domain.videoMetadataStateFromName(metadataState),
     );
   }
 }

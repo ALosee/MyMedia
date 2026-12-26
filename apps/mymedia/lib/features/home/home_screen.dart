@@ -7,6 +7,7 @@ import '../../core/formatters.dart';
 import '../../domain/source_config.dart';
 import '../../domain/track.dart';
 import '../../domain/video.dart';
+import '../../ui/error_view.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/spring_press.dart';
 import '../../ui/toast.dart';
@@ -35,10 +36,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
+    final tracksAsync = ref.watch(tracksProvider);
+    final tracks = tracksAsync.value ?? const <Track>[];
     final albums = ref.watch(albumsProvider);
     final artists = ref.watch(artistsProvider);
-    final sources = ref.watch(sourcesProvider).value ?? const <SourceConfig>[];
+    final sourcesAsync = ref.watch(sourcesProvider);
+    final sources = sourcesAsync.value ?? const <SourceConfig>[];
     final sourceIds = sources.map((source) => source.id).toSet();
     final continueWatching =
         (ref.watch(continueWatchingProvider).value ??
@@ -65,7 +68,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actionLabel: '进入曲库',
           onAction: () => context.go('/library'),
         ),
-        if (previewTracks.isEmpty)
+        if (tracksAsync.hasError)
+          AppErrorView(
+            error: tracksAsync.error,
+            compact: true,
+            onRetry: () => ref.invalidate(tracksProvider),
+          )
+        else if (previewTracks.isEmpty)
           const EmptyState(
             icon: Icons.library_music_outlined,
             title: '曲库还是空的',
@@ -117,7 +126,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actionLabel: '管理',
           onAction: () => context.go('/sources'),
         ),
-        if (sources.isEmpty)
+        if (sourcesAsync.hasError)
+          AppErrorView(
+            error: sourcesAsync.error,
+            compact: true,
+            onRetry: () => ref.invalidate(sourcesProvider),
+          )
+        else if (sources.isEmpty)
           const EmptyState(
             icon: Icons.cloud_queue_rounded,
             title: '还没有媒体源',

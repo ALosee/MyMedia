@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import '../../core/filename_parser.dart';
 import '../../core/ids.dart';
+import '../../core/text_decoder.dart';
 import '../../domain/media.dart';
 import '../../domain/source_config.dart';
 import '../source_exception.dart';
@@ -162,9 +162,8 @@ class LocalSource implements MediaSource {
       final length = await file.length();
       if (length == 0 || length > 2 * 1024 * 1024) return null;
       final bytes = await file.readAsBytes();
-      final text = utf8.decode(bytes, allowMalformed: true);
-      final cleaned = text.startsWith('\uFEFF') ? text.substring(1) : text;
-      return cleaned.trim().isEmpty ? null : cleaned;
+      final text = decodeTextBytes(bytes);
+      return text.trim().isEmpty ? null : text;
     } catch (_) {
       return null;
     }

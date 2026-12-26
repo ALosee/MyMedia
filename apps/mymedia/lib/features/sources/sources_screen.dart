@@ -9,6 +9,7 @@ import '../../domain/source_config.dart';
 import '../../domain/track.dart';
 import '../../domain/video.dart';
 import '../../ui/adaptive_panel.dart';
+import '../../ui/error_view.dart';
 import '../../ui/form_buttons.dart';
 import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
@@ -30,9 +31,40 @@ class SourcesScreen extends ConsumerStatefulWidget {
 }
 
 class _SourcesScreenState extends ConsumerState<SourcesScreen> {
+  String? _handledEditRequest;
+
+  /// `/sources?edit=<id>` is how the error states' 「去修改」 / 「编辑媒体源」 /
+  /// 「重新选择」 buttons land here: open that source's editor once, then drop
+  /// the query so coming back does not reopen it.
+  void _handleEditRequest(
+    BuildContext context,
+    AsyncValue<List<SourceConfig>> sourcesAsync,
+  ) {
+    if (GoRouter.maybeOf(context) == null) return;
+    final editId = GoRouterState.of(context).uri.queryParameters['edit'];
+    if (editId == null || editId == _handledEditRequest) return;
+    final sources = sourcesAsync.value;
+    if (sources == null) return;
+    _handledEditRequest = editId;
+    final source = sources.where((item) => item.id == editId).firstOrNull;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!context.mounted) return;
+      if (source != null) {
+        await _showEditor(source: source);
+      }
+      final router = context.mounted ? GoRouter.maybeOf(context) : null;
+      if (router == null) return;
+      if (router.routeInformationProvider.value.uri.queryParameters['edit'] !=
+          null) {
+        router.go('/sources');
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final sourcesAsync = ref.watch(sourcesProvider);
+    _handleEditRequest(context, sourcesAsync);
     final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
     final videos = ref.watch(videosProvider).value ?? const <VideoItem>[];
     final overlayInset = AppOverlayInset.of(context);
@@ -82,10 +114,9 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2.2),
                 ),
               ),
-              error: (error, stackTrace) => EmptyState(
-                icon: Icons.cloud_off_rounded,
-                title: '媒体源读取失败',
-                message: error.toString(),
+              error: (error, stackTrace) => AppErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(sourcesProvider),
               ),
               data: (sources) {
                 if (sources.isEmpty) {
@@ -204,9 +235,10 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
       context.showToast('已移除 ${source.label}');
     } catch (error) {
       if (!mounted) return;
-      context.showToast(
-        '移除失败',
-        detail: error.toString().replaceFirst('Exception: ', ''),
+      context.showErrorToast(
+        error,
+        sourceId: source.id,
+        onRetry: () => _remove(source),
       );
     }
   }

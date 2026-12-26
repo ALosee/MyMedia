@@ -12,11 +12,13 @@ import 'package:screen_brightness/screen_brightness.dart';
 import 'package:window_manager/window_manager.dart' show WindowManager;
 
 import '../../app/providers.dart';
+import '../../core/app_error.dart';
 import '../../core/formatters.dart';
 import '../../data/video_progress_service.dart';
 import '../../domain/media.dart';
 import '../../domain/video.dart';
 import '../../playback/video_engine.dart';
+import '../../ui/error_view.dart';
 import '../player/player_controller.dart';
 import 'video_play_request.dart';
 import 'video_player_controls.dart';
@@ -53,7 +55,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   StreamSubscription<VideoEngineState>? _subscription;
   VideoEngineState _state = const VideoEngineState();
   String? _stage;
-  String? _openError;
+  Object? _openError;
   int? _resolveMs;
   int? _firstFrameMs;
   String? _streamHost;
@@ -282,9 +284,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
               if (error != null)
                 Center(
                   child: _ErrorCard(
-                    message: error,
+                    error: error,
+                    sourceId: _item.accountId,
                     onRetry: _retry,
                     onBack: _close,
+                    onSkip: _skipAfterError,
                   ),
                 )
               else if (initialLoading)
@@ -1197,10 +1201,19 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       }
     } catch (error) {
       if (!mounted || generation != _openGeneration) return;
+      debugPrint('[MyMedia][video-open-error] $error');
       setState(() {
         _stage = null;
-        _openError = error.toString().replaceFirst('Exception: ', '');
+        _openError = error;
       });
+    }
+  }
+
+  void _skipAfterError() {
+    if (_queueIndex + 1 < _queue.length) {
+      unawaited(_switchTo(_queueIndex + 1));
+    } else {
+      _close();
     }
   }
 
@@ -1889,19 +1902,47 @@ class _LoadingCard extends StatelessWidget {
   }
 }
 
-class _ErrorCard extends StatelessWidget {
+/// Page-level error inside the player: the fixed sentence triple from the
+/// design spec (title / what to do / verb-first action), with the raw
+/// technical text tucked behind 「详情」.
+class _ErrorCard extends StatefulWidget {
   const _ErrorCard({
-    required this.message,
+    required this.error,
+    required this.sourceId,
     required this.onRetry,
     required this.onBack,
+    required this.onSkip,
   });
 
-  final String message;
+  final Object? error;
+  final String sourceId;
   final VoidCallback onRetry;
   final VoidCallback onBack;
+  final VoidCallback onSkip;
+
+  @override
+  State<_ErrorCard> createState() => _ErrorCardState();
+}
+
+class _ErrorCardState extends State<_ErrorCard> {
+  bool _showDetail = false;
 
   @override
   Widget build(BuildContext context) {
+    final info = describeAppError(widget.error, sourceId: widget.sourceId);
+    final copy = info.copy;
+    final onAction = switch (copy.action) {
+      AppErrorAction.retry ||
+      AppErrorAction.continueScan ||
+      AppErrorAction.rescrape => widget.onRetry,
+      AppErrorAction.skip => widget.onSkip,
+      AppErrorAction.editSource ||
+      AppErrorAction.reselectSource => () =>
+        openSourceEditor(context, widget.sourceId),
+      AppErrorAction.openSettings => () => context.go('/settings'),
+    };
+    final detail = info.detail;
+
     return Container(
       width: math.min(460, MediaQuery.sizeOf(context).width - 40),
       padding: const EdgeInsets.all(18),
@@ -1914,36 +1955,69 @@ class _ErrorCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.error_outline_rounded, color: Colors.orangeAccent),
-              SizedBox(width: 8),
-              Text(
-                '视频打开失败',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+              Icon(appErrorIcon(copy.kind), color: Colors.orangeAccent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  copy.title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            message,
+            copy.message,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.78),
               fontSize: 12,
               height: 1.55,
             ),
           ),
-          const SizedBox(height: 14),
+          if (detail != null) ...[
+            const SizedBox(height: 4),
+            InkWell(
+              onTap: () => setState(() => _showDetail = !_showDetail),
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  _showDetail ? '收起详情' : '详情',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+            if (_showDetail)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 120),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    detail,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextButton(onPressed: onBack, child: const Text('返回目录')),
+              TextButton(onPressed: widget.onBack, child: const Text('返回目录')),
               const SizedBox(width: 8),
-              FilledButton(onPressed: onRetry, child: const Text('重新解析')),
+              FilledButton(onPressed: onAction, child: Text(copy.actionLabel)),
             ],
           ),
         ],

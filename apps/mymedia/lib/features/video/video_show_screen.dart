@@ -6,10 +6,12 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../domain/media.dart';
 import '../../domain/video.dart';
+import '../../ui/spring_menu.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'video_play_request.dart';
 import 'video_poster.dart';
+import 'video_rescrape_dialog.dart';
 
 /// Show detail: seasons and episodes derived from indexed files. There are
 /// no folders here; the route only receives the grouped show model.
@@ -70,7 +72,11 @@ class _VideoShowScreenState extends ConsumerState<VideoShowScreen> {
     final progressById = <String, VideoProgressEntry>{
       for (final entry in progress) entry.id: entry,
     };
-    final show = widget.show;
+    final show = ref
+            .watch(videoShowsProvider)
+            .where((item) => item.id == widget.show.id)
+            .firstOrNull ??
+        widget.show;
 
     final bySeason = <int?, List<VideoItem>>{};
     for (final episode in show.episodes) {
@@ -120,7 +126,13 @@ class _VideoShowScreenState extends ConsumerState<VideoShowScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: _ShowHeader(show: show),
+                      child: _ShowHeader(
+                        show: show,
+                        onRescrape: () =>
+                            rescrapeShowFromEntry(context, ref, show),
+                        onRebind: () =>
+                            openShowRescrapeDialog(context, ref, show),
+                      ),
                     ),
                     const SizedBox(height: 18),
                     if (show.episodes.isEmpty)
@@ -270,9 +282,15 @@ class _SeasonSegmentState extends State<_SeasonSegment> {
 }
 
 class _ShowHeader extends StatelessWidget {
-  const _ShowHeader({required this.show});
+  const _ShowHeader({
+    required this.show,
+    required this.onRescrape,
+    required this.onRebind,
+  });
 
   final VideoShow show;
+  final VoidCallback onRescrape;
+  final VoidCallback onRebind;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +299,7 @@ class _ShowHeader extends StatelessWidget {
       if (show.year != null) '${show.year}',
       '${show.seasonCount} 季',
       '${show.episodes.length} 集',
+      if (show.needsRescrape) '未匹配',
     ].join(' · ');
 
     return SurfaceCard(
@@ -313,6 +332,23 @@ class _ShowHeader extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          SpringMenuButton(
+            tooltip: '剧集操作',
+            surface: false,
+            buttonSize: 34,
+            items: [
+              SpringMenuItem(
+                icon: Icons.refresh_rounded,
+                label: '重新刮削',
+                onTap: onRescrape,
+              ),
+              SpringMenuItem(
+                icon: Icons.swap_horiz_rounded,
+                label: '改绑为其他剧集…',
+                onTap: onRebind,
+              ),
+            ],
           ),
         ],
       ),

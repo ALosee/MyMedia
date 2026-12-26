@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/app_error.dart';
 import '../../domain/playback.dart';
 import '../../domain/track.dart';
 import '../../playback/media_session.dart';
@@ -18,6 +20,7 @@ class PlayerController extends Notifier<PlayerViewState>
   StreamSubscription<AudioEngineState>? _subscription;
   int _loadGeneration = 0;
   bool _handlingCompletion = false;
+  String? _lastEngineError;
 
   @override
   PlayerViewState build() {
@@ -92,6 +95,9 @@ class PlayerController extends Notifier<PlayerViewState>
     if (track == null) return;
 
     final generation = ++_loadGeneration;
+    if (state.error != null) {
+      state = state.copyWith(error: null, isLoading: true);
+    }
     try {
       final source = await ref
           .read(sourceServiceProvider)
@@ -135,7 +141,13 @@ class PlayerController extends Notifier<PlayerViewState>
   }
 
   void _onEngineState(AudioEngineState engineState) {
-    final nextError = engineState.error ?? state.error;
+    var nextError = state.error;
+    if (engineState.error != _lastEngineError) {
+      _lastEngineError = engineState.error;
+      if (engineState.error != null) {
+        nextError = _friendlyError(engineState.error!);
+      }
+    }
 
     state = state.copyWith(
       isPlaying: engineState.playing,
@@ -277,7 +289,16 @@ class PlayerController extends Notifier<PlayerViewState>
     state = state.copyWith(error: null);
   }
 
+  /// Tries the current track again after a playback failure.
+  Future<void> retry() => _loadCurrent();
+
+  /// One line in the fixed design wording ("标题 · 说明"); the raw error only
+  /// goes to the log.
   String _friendlyError(Object error) {
-    return error.toString().replaceFirst('Exception: ', '');
+    final info = describeAppError(error);
+    if (info.detail != null) {
+      debugPrint('[MyMedia][playback:${info.kind.name}] ${info.detail}');
+    }
+    return '${info.title} · ${info.message}';
   }
 }

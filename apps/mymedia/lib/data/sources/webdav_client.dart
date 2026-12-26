@@ -7,6 +7,7 @@ import 'package:xml/xml.dart';
 
 import '../../core/filename_parser.dart';
 import '../../core/ids.dart';
+import '../../core/text_decoder.dart';
 import '../../domain/media.dart';
 import '../source_exception.dart';
 
@@ -213,16 +214,20 @@ class WebDavClient {
 
   Future<String?> fetchText(Uri uri) async {
     try {
-      final response = await _dio.getUri<String>(
+      // Read raw bytes: a `.lrc` sidecar may be UTF-8, UTF-16 or GBK, and
+      // letting Dio decode it as UTF-8 would turn GBK lines into garbage.
+      final response = await _dio.getUri<List<int>>(
         uri,
         options: Options(
-          responseType: ResponseType.plain,
+          responseType: ResponseType.bytes,
           followRedirects: true,
           validateStatus: (status) => status != null && status < 400,
         ),
       );
-      final text = response.data;
-      return text == null || text.trim().isEmpty ? null : text;
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty) return null;
+      final text = decodeTextBytes(bytes);
+      return text.trim().isEmpty ? null : text;
     } on DioException {
       return null;
     }

@@ -6,6 +6,7 @@ import '../../app/providers.dart';
 import '../../domain/playback.dart';
 import '../../domain/track.dart';
 import '../../ui/overlay_inset.dart';
+import '../../ui/error_view.dart';
 import '../../ui/theme.dart';
 import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
@@ -183,10 +184,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }) {
     final colors = context.appColors;
     if (tracksAsync.hasError) {
-      return EmptyState(
-        icon: Icons.error_outline_rounded,
-        title: '曲库读取失败',
-        message: tracksAsync.error.toString(),
+      return AppErrorView(
+        error: tracksAsync.error,
+        onRetry: () => ref.invalidate(tracksProvider),
       );
     }
 

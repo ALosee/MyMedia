@@ -6,11 +6,14 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../domain/media.dart';
 import '../../domain/video.dart';
+import '../../ui/error_view.dart';
 import '../../ui/overlay_inset.dart';
+import '../../ui/spring_menu.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'video_play_request.dart';
 import 'video_poster.dart';
+import 'video_rescrape_dialog.dart';
 
 /// Folder-free video library: indexed movies and TV shows, mirroring the
 /// track/album structure of the music library.
@@ -169,10 +172,9 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
       );
     }
     if (videosAsync.hasError) {
-      return EmptyState(
-        icon: Icons.video_library_outlined,
-        title: '视频库读取失败',
-        message: videosAsync.error.toString(),
+      return AppErrorView(
+        error: videosAsync.error,
+        onRetry: () => ref.invalidate(videosProvider),
       );
     }
     if ((videosAsync.value ?? const <VideoItem>[]).isEmpty) {
@@ -208,6 +210,8 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
                 playlist: playlist,
                 index: index,
               ),
+              onRescrape: () => rescrapeMovieFromEntry(context, ref, movie),
+              onRebind: () => openMovieRescrapeDialog(context, ref, movie),
             );
           },
         ),
@@ -229,6 +233,8 @@ class _VideoLibraryScreenState extends ConsumerState<VideoLibraryScreen> {
           return _ShowTile(
             show: show,
             onTap: () => context.push('/show', extra: show),
+            onRescrape: () => rescrapeShowFromEntry(context, ref, show),
+            onRebind: () => openShowRescrapeDialog(context, ref, show),
           );
         },
       ),
@@ -261,21 +267,27 @@ class _MovieTile extends StatelessWidget {
     required this.movie,
     required this.progress,
     required this.onTap,
+    this.onRescrape,
+    this.onRebind,
   });
 
   final VideoItem movie;
   final VideoProgressEntry? progress;
   final VoidCallback onTap;
+  final VoidCallback? onRescrape;
+  final VoidCallback? onRebind;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final fraction = progress?.fraction ?? 0;
-    final meta = [
+    final metaParts = [
       if (movie.year != null) '${movie.year}',
       if (movie.format != null) movie.format!,
       if (movie.size != null) formatBytes(movie.size),
-    ].join(' · ');
+      if (movie.needsRescrape) '未匹配',
+    ];
+    final meta = metaParts.join(' · ');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -338,6 +350,26 @@ class _MovieTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (onRescrape != null || onRebind != null)
+                  SpringMenuButton(
+                    tooltip: '影片操作',
+                    surface: false,
+                    buttonSize: 32,
+                    items: [
+                      if (onRescrape case final rescrape?)
+                        SpringMenuItem(
+                          icon: Icons.refresh_rounded,
+                          label: '重新刮削',
+                          onTap: rescrape,
+                        ),
+                      if (onRebind case final rebind?)
+                        SpringMenuItem(
+                          icon: Icons.swap_horiz_rounded,
+                          label: '改绑为其他影片…',
+                          onTap: rebind,
+                        ),
+                    ],
+                  ),
                 Icon(
                   Icons.play_circle_outline_rounded,
                   size: 20,
@@ -353,10 +385,17 @@ class _MovieTile extends StatelessWidget {
 }
 
 class _ShowTile extends StatelessWidget {
-  const _ShowTile({required this.show, required this.onTap});
+  const _ShowTile({
+    required this.show,
+    required this.onTap,
+    this.onRescrape,
+    this.onRebind,
+  });
 
   final VideoShow show;
   final VoidCallback onTap;
+  final VoidCallback? onRescrape;
+  final VoidCallback? onRebind;
 
   @override
   Widget build(BuildContext context) {
@@ -365,6 +404,7 @@ class _ShowTile extends StatelessWidget {
       if (show.year != null) '${show.year}',
       '${show.seasonCount} 季',
       '${show.episodes.length} 集',
+      if (show.needsRescrape) '未匹配',
     ].join(' · ');
 
     return Padding(
@@ -415,6 +455,26 @@ class _ShowTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onRescrape != null || onRebind != null)
+                  SpringMenuButton(
+                    tooltip: '剧集操作',
+                    surface: false,
+                    buttonSize: 32,
+                    items: [
+                      if (onRescrape case final rescrape?)
+                        SpringMenuItem(
+                          icon: Icons.refresh_rounded,
+                          label: '重新刮削',
+                          onTap: rescrape,
+                        ),
+                      if (onRebind case final rebind?)
+                        SpringMenuItem(
+                          icon: Icons.swap_horiz_rounded,
+                          label: '改绑为其他剧集…',
+                          onTap: rebind,
+                        ),
+                    ],
+                  ),
                 Icon(
                   Icons.chevron_right_rounded,
                   size: 18,

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -8,6 +7,7 @@ import 'package:dart_smb2/dart_smb2.dart';
 
 import '../../core/filename_parser.dart';
 import '../../core/ids.dart';
+import '../../core/text_decoder.dart';
 import '../../domain/media.dart';
 import '../../domain/source_config.dart';
 import '../source_exception.dart';
@@ -336,9 +336,8 @@ class SmbSource implements MediaSource {
         builder.add(chunk);
         offset += chunk.length;
       }
-      final text = utf8.decode(builder.takeBytes(), allowMalformed: true);
-      final cleaned = text.startsWith('\uFEFF') ? text.substring(1) : text;
-      return cleaned.trim().isEmpty ? null : cleaned;
+      final text = decodeTextBytes(builder.takeBytes());
+      return text.trim().isEmpty ? null : text;
     } catch (_) {
       return null;
     } finally {

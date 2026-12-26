@@ -7,6 +7,7 @@ import '../../core/filename_parser.dart';
 import '../../core/formatters.dart';
 import '../../domain/media.dart';
 import '../../domain/source_config.dart';
+import '../../ui/error_view.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'video_play_request.dart';
@@ -31,7 +32,7 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
   String _path = '/';
   List<MediaItem> _entries = const [];
   bool _loading = true;
-  String? _error;
+  Object? _error;
   int _generation = 0;
 
   @override
@@ -121,12 +122,10 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
 
     final error = _error;
     if (error != null) {
-      return EmptyState(
-        icon: Icons.cloud_off_rounded,
-        title: '目录读取失败',
-        message: error,
-        actionLabel: '重试',
-        onAction: () => _load(_path),
+      return AppErrorView(
+        error: error,
+        sourceId: widget.sourceId,
+        onRetry: () => _load(_path),
       );
     }
 
@@ -213,7 +212,7 @@ class _VideoP0BrowseScreenState extends ConsumerState<VideoP0BrowseScreen> {
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = error;
         _loading = false;
       });
     }

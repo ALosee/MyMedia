@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/providers.dart';
 import '../../domain/lyrics.dart';
 import '../../domain/track.dart';
+import '../../ui/error_view.dart';
 import '../../ui/theme.dart';
 import 'player_controller.dart';
 
@@ -176,9 +177,10 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
           child: CircularProgressIndicator(strokeWidth: 2.2),
         ),
       ),
-      error: (error, stackTrace) => const _LyricsMessage(
-        title: '歌词加载失败',
-        message: '可以稍后重试，或检查同目录下的 .lrc 文件。',
+      error: (error, stackTrace) => AppErrorView(
+        error: error,
+        compact: true,
+        onRetry: () => ref.invalidate(lyricsProvider(widget.track)),
       ),
       data: (lyrics) {
         if (lyrics == null || lyrics.isEmpty) {
@@ -224,10 +226,9 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
 }
 
 class _LyricsMessage extends StatelessWidget {
-  const _LyricsMessage({required this.title, this.message});
+  const _LyricsMessage({required this.title});
 
   final String title;
-  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -252,18 +253,6 @@ class _LyricsMessage extends StatelessWidget {
                 color: colors.muted,
               ),
             ),
-            if (message != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.5,
-                  color: colors.muted.withValues(alpha: 0.72),
-                ),
-              ),
-            ],
           ],
         ),
       ),

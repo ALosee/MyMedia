@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../data/update_service.dart';
+import '../../ui/error_view.dart';
 import '../../ui/glass.dart';
 import '../../ui/overlay_inset.dart';
 import '../../ui/theme.dart';
@@ -396,7 +397,12 @@ Future<void> _openUrl(BuildContext context, String url) async {
     opened = false;
   }
   if (!opened && context.mounted) {
-    context.showToast('无法打开链接', detail: url);
+    context.showToast(
+      '无法打开链接',
+      detail: url,
+      actionLabel: '重试',
+      onAction: () => _openUrl(context, url),
+    );
   }
 }
 
@@ -779,10 +785,7 @@ class _TmdbTokenDialogState extends ConsumerState<_TmdbTokenDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      context.showToast(
-        '保存失败',
-        detail: error.toString().replaceFirst('Exception: ', ''),
-      );
+      context.showErrorToast(error, onRetry: _save);
     }
   }
 
@@ -796,10 +799,7 @@ class _TmdbTokenDialogState extends ConsumerState<_TmdbTokenDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      context.showToast(
-        '清除失败',
-        detail: error.toString().replaceFirst('Exception: ', ''),
-      );
+      context.showErrorToast(error, onRetry: _clear);
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/app_error.dart';
 import '../../data/sources/webdav_client.dart';
 import '../../domain/media.dart';
 import '../../domain/source_config.dart';
@@ -218,7 +219,9 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
   bool _loadingShares = false;
   List<String> _shares = const [];
   String? _shareError;
+  AppErrorInfo? _shareFailure;
   String? _error;
+  AppErrorInfo? _failure;
 
   SourceKind get _kind => widget.kind;
   bool get _editing => widget.source != null;
@@ -522,9 +525,9 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
                       ),
                     ],
                   ),
-                  if (_error != null) ...[
+                  if (_failure != null || _error != null) ...[
                     const SizedBox(height: 14),
-                    _ErrorBanner(message: _error!),
+                    _ErrorBanner(message: _error, failure: _failure),
                   ],
                 ],
               ),
@@ -747,15 +750,37 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
               ],
             ),
           ],
-          if (_shareError != null) ...[
+          if (_shareFailure != null || _shareError != null) ...[
             const SizedBox(height: 8),
-            Text(
-              _shareError!,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.4,
-                color: Theme.of(context).colorScheme.error,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _shareFailure == null
+                        ? _shareError!
+                        : '${_shareFailure!.title} · ${_shareFailure!.message}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.4,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                if (_shareFailure != null)
+                  TextButton(
+                    onPressed: _loadingShares ? null : _loadShares,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('重试'),
+                  ),
+              ],
             ),
           ],
           const SizedBox(height: 12),
@@ -891,6 +916,7 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
     setState(() {
       _loadingShares = true;
       _shareError = null;
+      _shareFailure = null;
     });
     try {
       final shares = await ref
@@ -913,10 +939,14 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
       });
     } catch (error) {
       if (!mounted) return;
+      final info = describeAppError(error);
+      if (info.detail != null) {
+        debugPrint('[MyMedia][error:${info.kind.name}] ${info.detail}');
+      }
       setState(() {
         _loadingShares = false;
         _shares = const [];
-        _shareError = error.toString().replaceFirst('Exception: ', '');
+        _shareFailure = info;
       });
     }
   }
@@ -958,7 +988,10 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
       final video = await Permission.videos.request();
       if (!audio.isGranted && !video.isGranted) {
         if (mounted) {
-          setState(() => _error = '需要授予媒体读取权限，才能扫描本地目录');
+          setState(() {
+            _error = '需要授予媒体读取权限，才能扫描本地目录';
+            _failure = null;
+          });
         }
         return;
       }
@@ -968,6 +1001,7 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
     setState(() {
       _saving = true;
       _error = null;
+      _failure = null;
     });
     try {
       final source = widget.source;
@@ -980,9 +1014,13 @@ class _SourceFormPanelState extends ConsumerState<_SourceFormPanel> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
+      final info = describeAppError(error);
+      if (info.detail != null) {
+        debugPrint('[MyMedia][error:${info.kind.name}] ${info.detail}');
+      }
       setState(() {
         _saving = false;
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _failure = info;
       });
     }
   }
@@ -1031,13 +1069,18 @@ class _PasswordField extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
+  const _ErrorBanner({this.message, this.failure});
 
-  final String message;
+  final String? message;
+
+  /// Fixed, plain-language copy for a thrown error (see `appErrorCopies`).
+  final AppErrorInfo? failure;
 
   @override
   Widget build(BuildContext context) {
     final error = Theme.of(context).colorScheme.error;
+    final title = failure?.title;
+    final body = failure?.message ?? message ?? '';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -1051,9 +1094,26 @@ class _ErrorBanner extends StatelessWidget {
           Icon(Icons.error_outline_rounded, size: 16, color: error),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style: TextStyle(fontSize: 12, height: 1.45, color: error),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title != null) ...[
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                      color: error,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                Text(
+                  body,
+                  style: TextStyle(fontSize: 12, height: 1.45, color: error),
+                ),
+              ],
             ),
           ),
         ],
