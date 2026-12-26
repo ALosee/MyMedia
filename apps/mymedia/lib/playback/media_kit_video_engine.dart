@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
@@ -11,6 +12,20 @@ import 'video_engine.dart';
 /// system font provider, so fontconfig only sees what ships in `flutter_assets`.
 const _androidSubtitleFont = 'assets/fonts/NotoSansSC-Regular.ttf';
 const _androidSubtitleFontName = 'Noto Sans SC';
+
+/// Codecs allowed to use MediaCodec hardware decoding on Android.
+///
+/// media_kit's Android controller configures libmpv with
+/// `hwdec=auto-safe` and `hwdec-codecs=h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1`,
+/// which ends up in mpv's `mediacodec-copy` path (MediaCodec ByteBuffer
+/// copy-back). mpv's copy-back only understands 8-bit NV12 output; Qualcomm
+/// decoders hand back 10-bit (TP10) buffers for 10-bit HEVC/VP9/AV1, which mpv
+/// then reads as 8-bit and renders as green garbage. Restricting hardware
+/// decoding to 8-bit-only codecs keeps 10-bit videos on the software decoder.
+/// Verified on Xiaomi 2509FPN0BC: 10-bit HEVC 1920x800 plays correctly with
+/// `hwdec=no` (pixel format yuv420p10) and is garbled with `mediacodec-copy`
+/// (reported as nv12).
+const _androidHwdecCodecs = 'h264,mpeg4,mpeg2video,vp8';
 
 /// media_kit (libmpv) backed video engine.
 ///
@@ -36,7 +51,24 @@ class MediaKitVideoEngine implements VideoEngine {
       // output with some VideoToolbox configurations.
       configuration: VideoControllerConfiguration(hwdec: hwdec),
     );
+    if (Platform.isAndroid) {
+      unawaited(_limitAndroidHwdecCodecs());
+    }
     _listen();
+  }
+
+  /// Overrides media_kit's Android `hwdec-codecs` default with
+  /// [_androidHwdecCodecs]. [NativePlayer.setProperty] waits for the video
+  /// controller to finish its own `setProperties` call, so this runs after
+  /// media_kit has applied its defaults.
+  Future<void> _limitAndroidHwdecCodecs() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    try {
+      await platform.setProperty('hwdec-codecs', _androidHwdecCodecs);
+    } catch (error) {
+      debugPrint('MediaKitVideoEngine: hwdec-codecs override failed: $error');
+    }
   }
 
   final Player _player;

@@ -6,7 +6,7 @@
 #define MyAppUrl "https://github.com/ALosee/MyMedia"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.1"
+  #define MyAppVersion "0.2.2"
 #endif
 
 #ifndef MyAppSource
