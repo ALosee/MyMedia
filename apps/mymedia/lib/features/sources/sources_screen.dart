@@ -24,13 +24,28 @@ import 'source_scan_panel.dart';
 import 'source_type_ui.dart';
 
 class SourcesScreen extends ConsumerStatefulWidget {
-  const SourcesScreen({super.key});
+  const SourcesScreen({super.key, this.openAddOnStart = false});
+
+  /// Set when arriving from `/sources?add=1` (the empty-library
+  /// 「添加媒体源」button): the add-source panel opens by itself on first
+  /// build so one tap is enough.
+  final bool openAddOnStart;
 
   @override
   ConsumerState<SourcesScreen> createState() => _SourcesScreenState();
 }
 
 class _SourcesScreenState extends ConsumerState<SourcesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openAddOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showEditor();
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sourcesAsync = ref.watch(sourcesProvider);

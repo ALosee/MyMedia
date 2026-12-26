@@ -9,6 +9,7 @@ import '../../ui/theme.dart';
 import '../../ui/toast.dart';
 import '../../ui/widgets.dart';
 import '../player/player_controller.dart';
+import '../playlist/add_to_playlist_panel.dart';
 
 class AlbumDetailScreen extends ConsumerWidget {
   const AlbumDetailScreen({super.key, required this.album});
@@ -185,6 +186,18 @@ class AlbumDetailScreen extends ConsumerWidget {
                                   '已加入队列',
                                   duration: const Duration(seconds: 2),
                                 );
+                              },
+                              onAddToPlaylist: () async {
+                                final added = await showAddToPlaylistPanel(
+                                  context,
+                                  track,
+                                );
+                                if (added != null && context.mounted) {
+                                  context.showToast(
+                                    '已添加到「$added」',
+                                    duration: const Duration(seconds: 2),
+                                  );
+                                }
                               },
                             );
                           },

@@ -6,7 +6,6 @@ import 'package:mymedia/app/providers.dart';
 import 'package:mymedia/data/app_database.dart';
 import 'package:mymedia/data/demo_seeder.dart';
 import 'package:mymedia/features/library/library_screen.dart';
-import 'package:mymedia/ui/spring_menu.dart';
 import 'package:mymedia/ui/theme.dart';
 import 'package:mymedia/ui/widgets.dart';
 
@@ -33,12 +32,13 @@ void main() {
     expect(find.text('曲目'), findsOneWidget);
     expect(find.text('播放全部'), findsOneWidget);
 
-    await tester.tap(find.byType(SpringMenuButton).first);
+    await tester.tap(find.byTooltip('歌曲操作').first);
     await tester.pumpAndSettle();
 
     expect(find.text('立即播放'), findsOneWidget);
     expect(find.text('下一首播放'), findsOneWidget);
     expect(find.text('加入队列'), findsOneWidget);
+    expect(find.text('添加到歌单…'), findsOneWidget);
     expect(find.text('解析元数据'), findsNothing);
     expect(find.byIcon(Icons.pause_rounded), findsNothing);
 

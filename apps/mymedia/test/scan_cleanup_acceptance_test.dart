@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymedia/data/app_database.dart';
+import 'package:mymedia/data/library_cleanup_service.dart';
 import 'package:mymedia/data/library_service.dart';
 import 'package:mymedia/data/metadata_service.dart';
 import 'package:mymedia/data/secure_token_store.dart';
@@ -162,6 +163,24 @@ Future<void> _seedVideo(
           lastSeenAt: Value<DateTime?>(lastSeenAt),
         ),
       );
+}
+
+Future<void> _seedPlaylist(AppDatabase db, List<String> trackIds) async {
+  await db
+      .into(db.playlists)
+      .insert(PlaylistsCompanion.insert(id: 'pl-1', name: '通勤'));
+  var position = 0;
+  for (final trackId in trackIds) {
+    await db
+        .into(db.playlistItems)
+        .insert(
+          PlaylistItemsCompanion.insert(
+            playlistId: 'pl-1',
+            trackId: trackId,
+            position: position++,
+          ),
+        );
+  }
 }
 
 Future<Set<String>> _trackIds(AppDatabase db) async =>
@@ -699,6 +718,168 @@ void main() {
 
       expect(removed, 2);
       expect(await _videoIds(db), {'equal', 'newer', 'other'});
+    });
+  });
+
+  group('切片 A · 清理联动与手动出口', () {
+    test('清理曲目时同步移除播放列表引用，空列表保留', () async {
+      await _seedTrack(
+        db,
+        id: 'gone',
+        path: '/gone.mp3',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await _seedTrack(
+        db,
+        id: _idFor('/a.mp3'),
+        path: '/a.mp3',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await _seedPlaylist(db, ['gone', _idFor('/a.mp3')]);
+
+      final result = await _scanAudio(
+        db,
+        _FakeTreeSource({
+          '/': [_audio('/a.mp3')],
+        }),
+      );
+
+      expect(result.removed, 1);
+      final items = await db.select(db.playlistItems).get();
+      expect(items.map((item) => item.trackId).toList(), [_idFor('/a.mp3')]);
+      expect(await db.select(db.playlists).get(), hasLength(1));
+    });
+
+    test('收藏的曲目不会被自动清理，也不计入已移除数', () async {
+      await _seedTrack(
+        db,
+        id: 'fav',
+        path: '/fav.mp3',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await _seedTrack(
+        db,
+        id: 'gone',
+        path: '/gone.mp3',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await db.toggleFavorite('fav');
+
+      final result = await _scanAudio(
+        db,
+        _FakeTreeSource({
+          '/': [_audio('/a.mp3')],
+        }),
+      );
+
+      expect(result.removed, 1);
+      expect(await _trackIds(db), {'fav', _idFor('/a.mp3')});
+      expect(await db.isFavorite('fav'), isTrue);
+    });
+
+    test('清理视频时一并删掉续播进度，保留视频的进度仍在', () async {
+      await _seedVideo(
+        db,
+        id: 'gone',
+        path: '/gone.mp4',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await _seedVideo(
+        db,
+        id: _idFor('/a.mp4'),
+        path: '/a.mp4',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      await db.upsertVideoProgress(
+        VideoProgressCompanion.insert(
+          id: 'gone',
+          accountId: _account,
+          path: '/gone.mp4',
+          title: 'gone',
+          positionMs: const Value(60000),
+        ),
+      );
+      await db.upsertVideoProgress(
+        VideoProgressCompanion.insert(
+          id: _idFor('/a.mp4'),
+          accountId: _account,
+          path: '/a.mp4',
+          title: 'a',
+          positionMs: const Value(60000),
+        ),
+      );
+
+      final result = await _scanVideo(
+        db,
+        _FakeTreeSource({
+          '/': [_video('/a.mp4')],
+        }),
+      );
+
+      expect(result.removed, 1);
+      final progressIds = (await db.select(
+        db.videoProgress,
+      ).get()).map((row) => row.id).toSet();
+      expect(progressIds, {_idFor('/a.mp4')});
+    });
+
+    test('0 条结果：不删行但记录本次扫描起点，手动清理出口据此删除', () async {
+      await _seedTrack(
+        db,
+        id: 'gone',
+        path: '/gone.mp3',
+        lastSeenAt: DateTime(2026, 1, 1),
+      );
+      final before = DateTime.now().subtract(const Duration(seconds: 1));
+
+      final result = await _scanAudio(db, _FakeTreeSource({'/': const []}));
+
+      expect(result.removed, 0);
+      expect(await _trackIds(db), {'gone'});
+      final marker = await db.lastScanStartedAt(_account, ScanMedia.audio);
+      expect(marker, isNotNull);
+      expect(marker!.isBefore(before), isFalse);
+
+      final cleanup = LibraryCleanupService(db);
+      expect((await cleanup.countStale(_account)).tracks, 1);
+      expect((await cleanup.cleanupStale(_account)).tracks, 1);
+      expect(await _trackIds(db), isEmpty);
+    });
+
+    test('取消或中途失败的扫描不会推进扫描标记', () async {
+      await _scanAudio(
+        db,
+        _FakeTreeSource({
+          '/': [_audio('/seed.mp3')],
+        }),
+      );
+      final marker = await db.lastScanStartedAt(_account, ScanMedia.audio);
+      expect(marker, isNotNull);
+
+      await expectLater(
+        _scanAudio(
+          db,
+          _FakeTreeSource(
+            {
+              '/': [_folder('/d')],
+              '/d': const [],
+            },
+            failures: {'/d': SourceException('目录不可达：/d')},
+          ),
+        ),
+        throwsA(isA<SourceException>()),
+      );
+      expect(await db.lastScanStartedAt(_account, ScanMedia.audio), marker);
+
+      final cancelled = await _scanAudio(
+        db,
+        _FakeTreeSource({
+          '/': [_audio('/x.mp3')],
+        }),
+        isCancelled: () => true,
+      );
+      expect(cancelled.removed, 0);
+      expect(await db.lastScanStartedAt(_account, ScanMedia.audio), marker);
     });
   });
 }

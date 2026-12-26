@@ -76,6 +76,7 @@ class LibraryService {
             format: Value(extensionOf(entry.path).toUpperCase()),
             metadataState: const Value('pending'),
             mediaType: const Value('audio'),
+            missing: const Value(false),
             lastSeenAt: Value(scanStartedAt),
           ),
         );
@@ -163,4 +164,8 @@ class LibraryService {
   }
 
   Future<void> toggleFavorite(String trackId) => _db.toggleFavorite(trackId);
+
+  /// Deletes one track from the library along with its favourite mark and
+  /// playlist references.
+  Future<void> removeTrack(String trackId) => _db.removeTrack(trackId);
 }

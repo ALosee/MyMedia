@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../../data/library_cleanup_service.dart';
 import '../../domain/scan.dart';
 import '../../domain/source_config.dart';
 import '../../domain/video.dart';
 import '../../ui/adaptive_panel.dart';
 import '../../ui/form_buttons.dart';
+import '../../ui/glass.dart';
 import '../../ui/toast.dart';
 import '../../ui/theme.dart';
 import 'scan_summary.dart';
@@ -288,6 +290,15 @@ Future<void> runSourceScan({
       onAction: router == null ? null : () => router.go('/settings'),
       duration: const Duration(seconds: 5),
     );
+
+    final scannedEntries = switch (mode) {
+      SourceScanMode.all => audio!.tracks + video!.videos,
+      SourceScanMode.audio => audio!.tracks,
+      SourceScanMode.video => video!.videos,
+    };
+    if (scannedEntries == 0) {
+      await _confirmEmptyScan(context, ref, source, mode: mode);
+    }
   } catch (error) {
     closePanel();
     if (!context.mounted) return;
@@ -295,6 +306,75 @@ Future<void> runSourceScan({
       '扫描失败',
       detail: error.toString().replaceFirst('Exception: ', ''),
       duration: const Duration(seconds: 5),
+    );
+  }
+}
+
+/// A scan that completed in full but saw nothing never deletes anything on
+/// its own: an empty (or misconfigured) source must not wipe the library.
+/// When rows for that source are still indexed, ask once — tapping outside
+/// the dialog counts as「保留」.
+Future<void> _confirmEmptyScan(
+  BuildContext context,
+  WidgetRef ref,
+  SourceConfig source, {
+  required SourceScanMode mode,
+}) async {
+  final cleanup = ref.read(libraryCleanupServiceProvider);
+  final media = switch (mode) {
+    SourceScanMode.audio => ScanMedia.audio,
+    SourceScanMode.video => ScanMedia.video,
+    SourceScanMode.all => null,
+  };
+
+  final StaleEntryCount stale;
+  try {
+    stale = await cleanup.countStale(source.id, media: media);
+  } catch (_) {
+    return;
+  }
+  final count = stale.total;
+  if (count == 0 || !context.mounted) return;
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) {
+      final colors = dialogContext.appColors;
+      return GlassDialog(
+        title: '这次没扫到任何内容',
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('保留'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: colors.danger),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('清空索引'),
+          ),
+        ],
+        child: Text(
+          '「${source.label}」里现在一个文件也没找到。'
+          '要清掉曲库里现有的 $count 条记录吗？收藏会保留。',
+        ),
+      );
+    },
+  );
+  if (confirmed != true || !context.mounted) return;
+
+  try {
+    final removed = await cleanup.cleanupStale(source.id, media: media);
+    ref.invalidate(staleCountProvider);
+    if (!context.mounted) return;
+    context.showToast(
+      removed.total > 0 ? '已清理 ${removed.total} 条' : '没有可清理的记录',
+      duration: const Duration(seconds: 4),
+    );
+  } catch (error) {
+    if (!context.mounted) return;
+    context.showToast(
+      '清理失败',
+      detail: error.toString().replaceFirst('Exception: ', ''),
     );
   }
 }

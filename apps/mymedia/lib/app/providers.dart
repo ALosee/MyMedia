@@ -6,6 +6,7 @@ import '../data/library_cleanup_service.dart';
 import '../data/library_service.dart';
 import '../data/lyrics_service.dart';
 import '../data/metadata_service.dart';
+import '../data/playlist_store.dart';
 import '../data/secure_token_store.dart';
 import '../data/source_service.dart';
 import '../data/update_service.dart';
@@ -215,7 +216,10 @@ final albumsProvider = Provider<List<Album>>((ref) {
   final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
   final grouped = <String, List<Track>>{};
 
+  // Missing favourites belong to the 收藏 tab only — albums are derived from
+  // the tracks that are still there.
   for (final track in tracks) {
+    if (track.missing) continue;
     grouped.putIfAbsent(track.albumKey, () => <Track>[]).add(track);
   }
 
@@ -244,6 +248,7 @@ final artistsProvider = Provider<List<Artist>>((ref) {
   final grouped = <String, List<Track>>{};
 
   for (final track in tracks) {
+    if (track.missing) continue;
     grouped.putIfAbsent(track.displayArtist, () => <Track>[]).add(track);
   }
 
@@ -251,4 +256,36 @@ final artistsProvider = Provider<List<Artist>>((ref) {
       .map((entry) => Artist(name: entry.key, tracks: entry.value))
       .toList()
     ..sort((a, b) => a.name.compareTo(b.name));
+});
+
+final playlistStoreProvider = Provider<PlaylistStore>((ref) {
+  return PlaylistStore(ref.watch(databaseProvider));
+});
+
+/// User-built playlists (「歌单」), each with its track ids in playlist order.
+final playlistsProvider = StreamProvider<List<Playlist>>((ref) {
+  return ref.watch(playlistStoreProvider).watchPlaylists();
+});
+
+/// Tracks of one playlist in playlist order. Ids that no longer resolve to a
+/// track (deleted outside the playlist) are skipped.
+final playlistTracksProvider = Provider.family<List<Track>, String>((
+  ref,
+  playlistId,
+) {
+  final playlists = ref.watch(playlistsProvider).value ?? const <Playlist>[];
+  Playlist? playlist;
+  for (final candidate in playlists) {
+    if (candidate.id == playlistId) {
+      playlist = candidate;
+      break;
+    }
+  }
+  if (playlist == null) return const <Track>[];
+  final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
+  final byId = {for (final track in tracks) track.id: track};
+  return [
+    for (final id in playlist.trackIds)
+      if (byId[id] != null) byId[id]!,
+  ];
 });

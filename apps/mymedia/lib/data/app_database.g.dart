@@ -815,6 +815,21 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('audio'),
   );
+  static const VerificationMeta _missingMeta = const VerificationMeta(
+    'missing',
+  );
+  @override
+  late final GeneratedColumn<bool> missing = GeneratedColumn<bool>(
+    'missing',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("missing" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _lastSeenAtMeta = const VerificationMeta(
     'lastSeenAt',
   );
@@ -847,6 +862,7 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     coverPath,
     metadataState,
     mediaType,
+    missing,
     lastSeenAt,
   ];
   @override
@@ -986,6 +1002,12 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         mediaType.isAcceptableOrUnknown(data['media_type']!, _mediaTypeMeta),
       );
     }
+    if (data.containsKey('missing')) {
+      context.handle(
+        _missingMeta,
+        missing.isAcceptableOrUnknown(data['missing']!, _missingMeta),
+      );
+    }
     if (data.containsKey('last_seen_at')) {
       context.handle(
         _lastSeenAtMeta,
@@ -1080,6 +1102,10 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         DriftSqlType.string,
         data['${effectivePrefix}media_type'],
       )!,
+      missing: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}missing'],
+      )!,
       lastSeenAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_seen_at'],
@@ -1113,6 +1139,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   final String? coverPath;
   final String metadataState;
   final String mediaType;
+
+  /// Set when the track vanished from its source but is kept because it is
+  /// favourited: the favourites list shows it as「源中已不存在」and the user
+  /// decides. A later scan that sees the file again clears the flag.
+  final bool missing;
   final DateTime? lastSeenAt;
   const TrackRow({
     required this.id,
@@ -1134,6 +1165,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     this.coverPath,
     required this.metadataState,
     required this.mediaType,
+    required this.missing,
     this.lastSeenAt,
   });
   @override
@@ -1184,6 +1216,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     }
     map['metadata_state'] = Variable<String>(metadataState);
     map['media_type'] = Variable<String>(mediaType);
+    map['missing'] = Variable<bool>(missing);
     if (!nullToAbsent || lastSeenAt != null) {
       map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
     }
@@ -1233,6 +1266,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           : Value(coverPath),
       metadataState: Value(metadataState),
       mediaType: Value(mediaType),
+      missing: Value(missing),
       lastSeenAt: lastSeenAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastSeenAt),
@@ -1264,6 +1298,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       coverPath: serializer.fromJson<String?>(json['coverPath']),
       metadataState: serializer.fromJson<String>(json['metadataState']),
       mediaType: serializer.fromJson<String>(json['mediaType']),
+      missing: serializer.fromJson<bool>(json['missing']),
       lastSeenAt: serializer.fromJson<DateTime?>(json['lastSeenAt']),
     );
   }
@@ -1290,6 +1325,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       'coverPath': serializer.toJson<String?>(coverPath),
       'metadataState': serializer.toJson<String>(metadataState),
       'mediaType': serializer.toJson<String>(mediaType),
+      'missing': serializer.toJson<bool>(missing),
       'lastSeenAt': serializer.toJson<DateTime?>(lastSeenAt),
     };
   }
@@ -1314,6 +1350,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     Value<String?> coverPath = const Value.absent(),
     String? metadataState,
     String? mediaType,
+    bool? missing,
     Value<DateTime?> lastSeenAt = const Value.absent(),
   }) => TrackRow(
     id: id ?? this.id,
@@ -1335,6 +1372,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     coverPath: coverPath.present ? coverPath.value : this.coverPath,
     metadataState: metadataState ?? this.metadataState,
     mediaType: mediaType ?? this.mediaType,
+    missing: missing ?? this.missing,
     lastSeenAt: lastSeenAt.present ? lastSeenAt.value : this.lastSeenAt,
   );
   TrackRow copyWithCompanion(TracksCompanion data) {
@@ -1366,6 +1404,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ? data.metadataState.value
           : this.metadataState,
       mediaType: data.mediaType.present ? data.mediaType.value : this.mediaType,
+      missing: data.missing.present ? data.missing.value : this.missing,
       lastSeenAt: data.lastSeenAt.present
           ? data.lastSeenAt.value
           : this.lastSeenAt,
@@ -1394,13 +1433,14 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ..write('coverPath: $coverPath, ')
           ..write('metadataState: $metadataState, ')
           ..write('mediaType: $mediaType, ')
+          ..write('missing: $missing, ')
           ..write('lastSeenAt: $lastSeenAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     accountId,
     path,
@@ -1420,8 +1460,9 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     coverPath,
     metadataState,
     mediaType,
+    missing,
     lastSeenAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1445,6 +1486,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           other.coverPath == this.coverPath &&
           other.metadataState == this.metadataState &&
           other.mediaType == this.mediaType &&
+          other.missing == this.missing &&
           other.lastSeenAt == this.lastSeenAt);
 }
 
@@ -1468,6 +1510,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
   final Value<String?> coverPath;
   final Value<String> metadataState;
   final Value<String> mediaType;
+  final Value<bool> missing;
   final Value<DateTime?> lastSeenAt;
   final Value<int> rowid;
   const TracksCompanion({
@@ -1490,6 +1533,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.coverPath = const Value.absent(),
     this.metadataState = const Value.absent(),
     this.mediaType = const Value.absent(),
+    this.missing = const Value.absent(),
     this.lastSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1513,6 +1557,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.coverPath = const Value.absent(),
     this.metadataState = const Value.absent(),
     this.mediaType = const Value.absent(),
+    this.missing = const Value.absent(),
     this.lastSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -1539,6 +1584,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Expression<String>? coverPath,
     Expression<String>? metadataState,
     Expression<String>? mediaType,
+    Expression<bool>? missing,
     Expression<DateTime>? lastSeenAt,
     Expression<int>? rowid,
   }) {
@@ -1562,6 +1608,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       if (coverPath != null) 'cover_path': coverPath,
       if (metadataState != null) 'metadata_state': metadataState,
       if (mediaType != null) 'media_type': mediaType,
+      if (missing != null) 'missing': missing,
       if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1587,6 +1634,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Value<String?>? coverPath,
     Value<String>? metadataState,
     Value<String>? mediaType,
+    Value<bool>? missing,
     Value<DateTime?>? lastSeenAt,
     Value<int>? rowid,
   }) {
@@ -1610,6 +1658,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       coverPath: coverPath ?? this.coverPath,
       metadataState: metadataState ?? this.metadataState,
       mediaType: mediaType ?? this.mediaType,
+      missing: missing ?? this.missing,
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1675,6 +1724,9 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     if (mediaType.present) {
       map['media_type'] = Variable<String>(mediaType.value);
     }
+    if (missing.present) {
+      map['missing'] = Variable<bool>(missing.value);
+    }
     if (lastSeenAt.present) {
       map['last_seen_at'] = Variable<DateTime>(lastSeenAt.value);
     }
@@ -1706,6 +1758,7 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
           ..write('coverPath: $coverPath, ')
           ..write('metadataState: $metadataState, ')
           ..write('mediaType: $mediaType, ')
+          ..write('missing: $missing, ')
           ..write('lastSeenAt: $lastSeenAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4568,6 +4621,7 @@ typedef $$TracksTableCreateCompanionBuilder = TracksCompanion Function({
   Value<String?> coverPath,
   Value<String> metadataState,
   Value<String> mediaType,
+  Value<bool> missing,
   Value<DateTime?> lastSeenAt,
   Value<int> rowid,
 });
@@ -4591,6 +4645,7 @@ typedef $$TracksTableUpdateCompanionBuilder = TracksCompanion Function({
   Value<String?> coverPath,
   Value<String> metadataState,
   Value<String> mediaType,
+  Value<bool> missing,
   Value<DateTime?> lastSeenAt,
   Value<int> rowid,
 });
@@ -4696,6 +4751,11 @@ class $$TracksTableFilterComposer
 
   ColumnFilters<String> get mediaType => $composableBuilder(
     column: $table.mediaType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get missing => $composableBuilder(
+    column: $table.missing,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4809,6 +4869,11 @@ class $$TracksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get missing => $composableBuilder(
+    column: $table.missing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get lastSeenAt => $composableBuilder(
     column: $table.lastSeenAt,
     builder: (column) => ColumnOrderings(column),
@@ -4889,6 +4954,9 @@ class $$TracksTableAnnotationComposer
   GeneratedColumn<String> get mediaType =>
       $composableBuilder(column: $table.mediaType, builder: (column) => column);
 
+  GeneratedColumn<bool> get missing =>
+      $composableBuilder(column: $table.missing, builder: (column) => column);
+
   GeneratedColumn<DateTime> get lastSeenAt => $composableBuilder(
     column: $table.lastSeenAt,
     builder: (column) => column,
@@ -4942,6 +5010,7 @@ class $$TracksTableTableManager
                 Value<String?> coverPath = const Value.absent(),
                 Value<String> metadataState = const Value.absent(),
                 Value<String> mediaType = const Value.absent(),
+                Value<bool> missing = const Value.absent(),
                 Value<DateTime?> lastSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion(
@@ -4964,6 +5033,7 @@ class $$TracksTableTableManager
                 coverPath: coverPath,
                 metadataState: metadataState,
                 mediaType: mediaType,
+                missing: missing,
                 lastSeenAt: lastSeenAt,
                 rowid: rowid,
               ),
@@ -4988,6 +5058,7 @@ class $$TracksTableTableManager
                 Value<String?> coverPath = const Value.absent(),
                 Value<String> metadataState = const Value.absent(),
                 Value<String> mediaType = const Value.absent(),
+                Value<bool> missing = const Value.absent(),
                 Value<DateTime?> lastSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TracksCompanion.insert(
@@ -5010,6 +5081,7 @@ class $$TracksTableTableManager
                 coverPath: coverPath,
                 metadataState: metadataState,
                 mediaType: mediaType,
+                missing: missing,
                 lastSeenAt: lastSeenAt,
                 rowid: rowid,
               ),

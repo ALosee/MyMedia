@@ -7,6 +7,15 @@ import '../core/formatters.dart';
 import '../domain/track.dart';
 import 'spring_menu.dart';
 import 'theme.dart';
+import 'toast.dart';
+
+/// Colour matrix that turns a cover fully greyscale (luma weights).
+const List<double> _greyscaleMatrix = <double>[
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0, 0, 0, 1, 0, //
+];
 
 List<Color> coverGradientFor(Track track, AppColors colors) {
   final key = track.album ?? track.title;
@@ -275,6 +284,10 @@ class TrackTile extends StatelessWidget {
     this.onFavorite,
     this.onPlayNext,
     this.onAddToQueue,
+    this.onAddToPlaylist,
+    this.onRemoveFromPlaylist,
+    this.onRemoveFromLibrary,
+    this.removeLabel = '从曲库移除',
   });
 
   final Track track;
@@ -286,39 +299,82 @@ class TrackTile extends StatelessWidget {
   final VoidCallback? onPlayNext;
   final VoidCallback? onAddToQueue;
 
+  /// Opens the「添加到歌单」form for this track.
+  final VoidCallback? onAddToPlaylist;
+
+  /// Shown only inside a playlist detail screen.
+  final VoidCallback? onRemoveFromPlaylist;
+
+  /// Deletes this track from the library. On a missing favourite it is the
+  /// only menu entry (labelled [removeLabel], e.g.「从收藏移除」).
+  final VoidCallback? onRemoveFromLibrary;
+  final String removeLabel;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final menuItems = <SpringMenuItem>[
-      if (onTap case final play?)
-        SpringMenuItem(
-          icon: Icons.play_arrow_rounded,
-          label: '立即播放',
-          onTap: play,
-          dividerAfter: true,
-        ),
-      if (onPlayNext case final next?)
-        SpringMenuItem(
-          icon: Icons.queue_play_next_rounded,
-          label: '下一首播放',
-          onTap: next,
-        ),
-      if (onAddToQueue case final queue?)
-        SpringMenuItem(
-          icon: Icons.queue_music_rounded,
-          label: '加入队列',
-          onTap: queue,
-        ),
-    ];
+    final missing = track.missing;
+    final hasPlaylistActions =
+        onAddToPlaylist != null || onRemoveFromPlaylist != null;
+    final menuItems = missing
+        ? <SpringMenuItem>[
+            if (onRemoveFromLibrary case final remove?)
+              SpringMenuItem(
+                icon: Icons.remove_circle_outline_rounded,
+                label: removeLabel,
+                onTap: remove,
+              ),
+          ]
+        : <SpringMenuItem>[
+            if (onTap case final play?)
+              SpringMenuItem(
+                icon: Icons.play_arrow_rounded,
+                label: '立即播放',
+                onTap: play,
+                dividerAfter: true,
+              ),
+            if (onPlayNext case final next?)
+              SpringMenuItem(
+                icon: Icons.queue_play_next_rounded,
+                label: '下一首播放',
+                onTap: next,
+              ),
+            if (onAddToQueue case final queue?)
+              SpringMenuItem(
+                icon: Icons.queue_music_rounded,
+                label: '加入队列',
+                onTap: queue,
+                dividerAfter: hasPlaylistActions,
+              ),
+            if (onAddToPlaylist case final addToPlaylist?)
+              SpringMenuItem(
+                icon: Icons.playlist_add_rounded,
+                label: '添加到歌单…',
+                onTap: addToPlaylist,
+                dividerAfter: onRemoveFromPlaylist != null,
+              ),
+            if (onRemoveFromPlaylist case final remove?)
+              SpringMenuItem(
+                icon: Icons.remove_circle_outline_rounded,
+                label: '从歌单移除',
+                onTap: remove,
+              ),
+          ];
 
     return Material(
-      color: isCurrent
+      color: isCurrent && !missing
           ? colors.accent.withValues(alpha: 0.08)
           : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
+        // A missing track cannot be played: tapping only explains why.
+        onTap: missing
+            ? () => context.showToast(
+                '这首歌在源里已经不存在了',
+                duration: const Duration(seconds: 2),
+              )
+            : onTap,
         borderRadius: BorderRadius.circular(10),
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
@@ -327,7 +383,16 @@ class TrackTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           child: Row(
             children: [
-              CoverArt(track: track, size: 44, radius: 8),
+              if (missing)
+                Opacity(
+                  opacity: 0.4,
+                  child: ColorFiltered(
+                    colorFilter: const ColorFilter.matrix(_greyscaleMatrix),
+                    child: CoverArt(track: track, size: 44, radius: 8),
+                  ),
+                )
+              else
+                CoverArt(track: track, size: 44, radius: 8),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
@@ -339,24 +404,47 @@ class TrackTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
-                        color: isCurrent ? colors.accent : colors.text,
-                        fontWeight: isCurrent
+                        color: missing
+                            ? colors.muted
+                            : isCurrent
+                            ? colors.accent
+                            : colors.text,
+                        fontWeight: isCurrent && !missing
                             ? FontWeight.w700
                             : FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      '${track.displayArtist} · ${track.displayAlbum}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: colors.muted),
-                    ),
+                    if (missing)
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${track.displayArtist} · ${track.displayAlbum}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const MissingBadge(),
+                        ],
+                      )
+                    else
+                      Text(
+                        '${track.displayArtist} · ${track.displayAlbum}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: colors.muted),
+                      ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              if (isCurrent)
+              if (isCurrent && !missing)
                 Icon(
                   isPlaying ? Icons.graphic_eq_rounded : Icons.pause_rounded,
                   color: colors.accent,
@@ -367,7 +455,7 @@ class TrackTile extends StatelessWidget {
                   formatDuration(track.duration),
                   style: TextStyle(fontSize: 11.5, color: colors.muted),
                 ),
-              if (onFavorite != null)
+              if (onFavorite != null && !missing)
                 IconButton(
                   tooltip: isFavorite ? '取消收藏' : '收藏',
                   onPressed: onFavorite,
@@ -395,6 +483,33 @@ class TrackTile extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Neutral pill shown after a missing favourite track's subtitle. Muted text
+/// on 8% muted fill — not red, not accent: this is a hint, not an error.
+class MissingBadge extends StatelessWidget {
+  const MissingBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.muted.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '源中已不存在',
+        style: TextStyle(
+          fontSize: 10,
+          height: 1.2,
+          fontWeight: FontWeight.w500,
+          color: colors.muted,
         ),
       ),
     );
@@ -456,6 +571,8 @@ class EmptyState extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.secondaryLabel,
+    this.onSecondary,
     this.compact = false,
   });
 
@@ -464,6 +581,10 @@ class EmptyState extends StatelessWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Optional text-button action shown under the primary one (e.g. 清空筛选).
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   /// Compact variant for empty sections embedded in a page (no card, smaller
   /// icon and tighter spacing).
@@ -482,7 +603,7 @@ class EmptyState extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: compact ? colors.muted : colors.accent,
+                color: colors.muted,
                 size: compact ? 24 : 34,
               ),
               SizedBox(height: compact ? 8 : 12),
@@ -490,7 +611,7 @@ class EmptyState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontSize: compact ? 13 : 15,
+                  fontSize: compact ? 13 : 15.5,
                   fontWeight: compact ? FontWeight.w500 : FontWeight.w600,
                   color: compact ? colors.muted : colors.text,
                 ),
@@ -500,8 +621,10 @@ class EmptyState extends StatelessWidget {
                 Text(
                   message!,
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     height: 1.45,
                     color: colors.muted,
                   ),
@@ -511,8 +634,92 @@ class EmptyState extends StatelessWidget {
                 SizedBox(height: compact ? 12 : 16),
                 FilledButton(onPressed: onAction, child: Text(actionLabel!)),
               ],
+              if (secondaryLabel != null && onSecondary != null) ...[
+                SizedBox(height: actionLabel != null ? 4 : 10),
+                TextButton(onPressed: onSecondary, child: Text(secondaryLabel!)),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Four-cell playlist cover: the first four tracks' covers, with surface
+/// placeholders carrying the playlist's initial for the missing cells.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover({
+    super.key,
+    required this.name,
+    this.tracks = const [],
+    this.size = 44,
+    this.radius = 8,
+  });
+
+  final String name;
+  final List<Track> tracks;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final gap = size >= 72 ? 3.0 : 2.0;
+    final cell = (size - gap) / 2;
+    final cellRadius = BorderRadius.circular(size >= 72 ? 8 : 4);
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty ? '♪' : trimmed.substring(0, 1);
+
+    Widget cellAt(int index) {
+      final track = index < tracks.length ? tracks[index] : null;
+      if (track != null) {
+        return CoverArt(track: track, size: cell, radius: cellRadius.topLeft.x);
+      }
+      return Container(
+        width: cell,
+        height: cell,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.surfaceAlt,
+          borderRadius: cellRadius,
+        ),
+        child: index == tracks.length
+            ? Text(
+                initial,
+                style: TextStyle(
+                  fontSize: cell * 0.42,
+                  fontWeight: FontWeight.w700,
+                  color: colors.muted,
+                ),
+              )
+            : null,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                cellAt(0),
+                SizedBox(width: gap),
+                cellAt(1),
+              ],
+            ),
+            SizedBox(height: gap),
+            Row(
+              children: [
+                cellAt(2),
+                SizedBox(width: gap),
+                cellAt(3),
+              ],
+            ),
+          ],
         ),
       ),
     );

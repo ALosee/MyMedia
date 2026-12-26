@@ -40,20 +40,25 @@ double _riseAndFall(double time, double peak, double sharpness) {
 
 class SpringMenuItem {
   const SpringMenuItem({
-    required this.icon,
     required this.label,
     required this.onTap,
+    this.icon,
     this.dividerAfter = false,
     this.enabled = true,
+    this.selected = false,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final VoidCallback onTap;
   final bool dividerAfter;
 
   /// A disabled row is dimmed and ignores taps; the menu stays open.
   final bool enabled;
+
+  /// Single-choice menus (sorting) mark the active row with a leading check
+  /// and accent text instead of its icon.
+  final bool selected;
 }
 
 /// The overflow button and its menu, following the way FlClash's popup feels:
@@ -616,14 +621,18 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
         ? colors.text.withValues(alpha: 0.06)
         : Colors.transparent;
     final foreground = enabled
-        ? colors.text
+        ? (item.selected ? colors.accent : colors.text)
         : colors.muted.withValues(alpha: 0.45);
     final iconColor = enabled
         ? colors.muted
         : colors.muted.withValues(alpha: 0.45);
+    final leadingIcon = item.selected
+        ? Icons.check_rounded
+        : item.icon;
     return Semantics(
       button: true,
       enabled: enabled,
+      selected: item.selected,
       label: item.label,
       onTap: enabled ? () => _select(index) : null,
       child: MouseRegion(
@@ -641,7 +650,16 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
           ),
           child: Row(
             children: [
-              Icon(item.icon, size: 20, color: iconColor),
+              SizedBox(
+                width: 20,
+                child: leadingIcon == null
+                    ? null
+                    : Icon(
+                        leadingIcon,
+                        size: 20,
+                        color: item.selected ? colors.accent : iconColor,
+                      ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -650,7 +668,9 @@ class _SpringMenuButtonState extends State<SpringMenuButton>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: item.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     color: foreground,
                   ),
                 ),

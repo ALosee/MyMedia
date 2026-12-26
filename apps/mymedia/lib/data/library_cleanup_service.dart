@@ -39,10 +39,19 @@ class LibraryCleanupService {
 
   final AppDatabase _db;
 
-  /// Counts what [cleanupStale] would remove for [accountId].
-  Future<StaleEntryCount> countStale(String accountId) async {
-    final audioScan = await _db.lastScanStartedAt(accountId, ScanMedia.audio);
-    final videoScan = await _db.lastScanStartedAt(accountId, ScanMedia.video);
+  /// Counts what [cleanupStale] would remove for [accountId]. Pass [media]
+  /// to look at one scanner only (for example right after a 0-entry audio
+  /// scan); leaving it null covers both.
+  Future<StaleEntryCount> countStale(
+    String accountId, {
+    ScanMedia? media,
+  }) async {
+    final audioScan = media == ScanMedia.video
+        ? null
+        : await _db.lastScanStartedAt(accountId, ScanMedia.audio);
+    final videoScan = media == ScanMedia.audio
+        ? null
+        : await _db.lastScanStartedAt(accountId, ScanMedia.video);
     return StaleEntryCount(
       tracks: audioScan == null
           ? 0
@@ -54,10 +63,18 @@ class LibraryCleanupService {
   }
 
   /// Removes every entry of [accountId] that is gone from the source and
-  /// returns how many rows were actually removed.
-  Future<StaleEntryCount> cleanupStale(String accountId) async {
-    final audioScan = await _db.lastScanStartedAt(accountId, ScanMedia.audio);
-    final videoScan = await _db.lastScanStartedAt(accountId, ScanMedia.video);
+  /// returns how many rows were actually removed. [media] limits this to one
+  /// scanner, matching [countStale].
+  Future<StaleEntryCount> cleanupStale(
+    String accountId, {
+    ScanMedia? media,
+  }) async {
+    final audioScan = media == ScanMedia.video
+        ? null
+        : await _db.lastScanStartedAt(accountId, ScanMedia.audio);
+    final videoScan = media == ScanMedia.audio
+        ? null
+        : await _db.lastScanStartedAt(accountId, ScanMedia.video);
     return StaleEntryCount(
       tracks: audioScan == null
           ? 0
